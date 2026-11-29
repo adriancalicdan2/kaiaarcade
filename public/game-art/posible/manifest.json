@@ -1,0 +1,34 @@
+{
+  "canvas": { "width": 1080, "height": 608 },
+  "cell": { "width": 160, "height": 176, "pivotX": 80, "pivotY": 168 },
+  "poses": ["front", "profile-left", "action-left", "cheer-right"],
+  "characters": [
+    { "id": "Angela", "sheet": "characters/Angela.png", "startX": 212 },
+    { "id": "Charlotte", "sheet": "characters/Charlotte.png", "startX": 380 },
+    { "id": "Sophia", "sheet": "characters/Sophia.png", "startX": 545 },
+    { "id": "Alexa", "sheet": "characters/Alexa.png", "startX": 697 },
+    { "id": "Charice", "sheet": "characters/Charice.png", "startX": 867 }
+  ],
+  "stage": {
+    "image": "stage.png",
+    "sky": "scene/sky.png",
+    "clouds": [
+      { "image": "scene/high-cloud.png", "x": -64, "y": 17 },
+      { "image": "scene/high-cloud.png", "x": 834, "y": 7 },
+      { "image": "scene/cloud-bank.png", "x": -52, "y": 374 },
+      { "image": "scene/cloud-bank.png", "x": 718, "y": 335 }
+    ],
+    "platforms": { "image": "scene/platforms.png", "x": 0, "y": 416 },
+    "ledges": [
+      { "fromX": 0, "toX": 138, "y": 416 },
+      { "fromX": 138, "toX": 488, "y": 448 },
+      { "fromX": 488, "toX": 794, "y": 484 },
+      { "fromX": 794, "toX": 824, "y": 448 },
+      { "fromX": 824, "toX": 1080, "y": 416 }
+    ]
+  },
+  "overlays": {
+    "logo": "ui/kaia.png", "title": "ui/posible.png", "start": "ui/start.png",
+    "hearts": "ui/hearts.png", "spark": "ui/spark.png"
+  }
+}

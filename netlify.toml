@@ -1,0 +1,22 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/stats"
+  to = "/.netlify/functions/arcade-stats?route=stats"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/stats/sync"
+  to = "/.netlify/functions/arcade-stats?route=sync"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/stats/game/:gameId"
+  to = "/.netlify/functions/arcade-stats?route=game&gameId=:gameId"
+  status = 200
+  force = true

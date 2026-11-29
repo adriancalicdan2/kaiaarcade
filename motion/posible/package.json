@@ -1,0 +1,16 @@
+{
+  "name": "kaia-posible-opening",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio index.jsx --public-dir=../../public/game-art/posible",
+    "render": "remotion render index.jsx PosibleOpening preview.mp4 --public-dir=../../public/game-art/posible",
+    "poster": "remotion still index.jsx PosibleOpening preview.png --frame=20 --public-dir=../../public/game-art/posible"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "remotion": "4.0.547"
+  }
+}

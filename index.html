@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf7f0">
+  <title>POSIBLE? · KAIA Arcade</title>
+  <link rel="icon" href="favicon1.png" type="image/png">
+  <link rel="stylesheet" href="arcade/home.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="index.html" aria-label="KAIA Arcade home">
+        <img src="arcade/art/gamepad.png" width="51" height="30" alt="">
+        <strong>KAIA</strong><span>ARCADE</span>
+      </a>
+      <nav aria-label="Menu">
+        <a class="nav-link" href="#games"><i class="grid-icon" aria-hidden="true"></i> Games</a>
+        <button type="button" class="player-pill" id="topbar-player-btn" title="Set or switch player / device name">
+          <span id="topbar-player-label">👤 Set Name</span>
+        </button>
+        <span class="hearts" aria-hidden="true"></span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero" aria-labelledby="collection">
+      <div class="hero-copy">
+        <p class="collection-label" lang="en"><span aria-hidden="true">✦</span> Mini-game collection</p>
+        <h1 id="collection"><img src="public/game-art/posible/ui/posible.png" width="902" height="182" alt="POSIBLE?"></h1>
+        <p class="intro">Pick a game and jump into KAIA’s pixel world.</p>
+        <a class="hero-button" href="#games">Choose a game <span aria-hidden="true">↓</span></a>
+      </div>
+      <img class="lineup" src="arcade/art/lineup.png" width="410" height="196" alt="">
+    </section>
+
+    <section id="games" aria-labelledby="games-title">
+      <div class="section-heading">
+        <h2 id="games-title">Games</h2><span class="count" id="games-count" aria-label="Eleven games">11</span>
+        <span class="rule" aria-hidden="true"></span>
+      </div>
+
+      <div class="arcade-bar" id="arcade-bar">
+        <div class="arcade-bar-info">
+          <span class="live-pill is-checking" id="bar-live-indicator" title="Checking the shared scoreboard"><span class="live-dot"></span> Checking</span>
+          <span>Player: <strong id="bar-player-name">Not set</strong></span>
+          <span class="device-tag" id="bar-device-id">Device: —</span>
+          <span id="bar-totals">0 devices · 0 players · 0 plays</span>
+        </div>
+        <button type="button" class="bar-btn" id="bar-player-btn">Set / Switch Name</button>
+      </div>
+
+      <ul class="game-grid" id="game-grid"></ul>
+    </section>
+  </main>
+
+  <div class="name-modal" id="name-modal" hidden>
+    <div class="name-dialog" role="dialog" aria-modal="true" aria-labelledby="name-dialog-title">
+      <h2 id="name-dialog-title">Player / Device Name</h2>
+      <p>Name this player or device so every game tracks your high score and play count.</p>
+      <span class="device-tag" id="modal-device-id">Device ID: —</span>
+      <form class="name-form" id="name-form">
+        <input class="name-input" id="name-input" type="text" maxlength="24" placeholder="e.g. Sophia or MacBook-1" required autocomplete="nickname">
+        <div class="name-chips" id="name-chips"></div>
+        <div class="name-actions">
+          <button type="button" class="name-cancel" id="name-cancel">Cancel</button>
+          <button type="submit" class="name-save">Save Name</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="arcade/arcade-stats.js"></script>
+  <script>
+  (() => {
+    "use strict";
+    const api = window.KAIA_ARCADE;
+    if (!api) return;
+
+    const grid = document.getElementById("game-grid");
+    const countEl = document.getElementById("games-count");
+    const topBtn = document.getElementById("topbar-player-btn");
+    const topLabel = document.getElementById("topbar-player-label");
+    const barName = document.getElementById("bar-player-name");
+    const barDevice = document.getElementById("bar-device-id");
+    const barTotals = document.getElementById("bar-totals");
+    const barBtn = document.getElementById("bar-player-btn");
+    const liveIndicator = document.getElementById("bar-live-indicator");
+
+    const modal = document.getElementById("name-modal");
+    const modalDevice = document.getElementById("modal-device-id");
+    const nameForm = document.getElementById("name-form");
+    const nameInput = document.getElementById("name-input");
+    const chipsEl = document.getElementById("name-chips");
+    const cancelBtn = document.getElementById("name-cancel");
+
+    let pendingHref = null;
+
+    function esc(text) {
+      const div = document.createElement("div");
+      div.textContent = String(text ?? "");
+      return div.innerHTML;
+    }
+
+    function openNameModal(allowCancel, nextHref = null) {
+      pendingHref = nextHref;
+      const current = api.getPlayer();
+      modalDevice.textContent = "Device ID: " + api.getDeviceId();
+      nameInput.value = current || "";
+      cancelBtn.hidden = !allowCancel;
+
+      chipsEl.innerHTML = "";
+      const players = api.getPlayers();
+      for (const p of players.slice(0, 8)) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "name-chip" + (p.name === current ? " active" : "");
+        chip.textContent = p.name;
+        chip.addEventListener("click", () => {
+          api.setPlayer(p.name);
+          closeAndContinue();
+        });
+        chipsEl.appendChild(chip);
+      }
+
+      modal.hidden = false;
+      setTimeout(() => { nameInput.focus(); nameInput.select(); }, 20);
+    }
+
+    function closeAndContinue() {
+      modal.hidden = true;
+      render();
+      if (pendingHref) {
+        const target = pendingHref;
+        pendingHref = null;
+        window.location.href = target;
+      }
+    }
+
+    function render() {
+      const totals = api.getTotals();
+      const player = totals.currentPlayer;
+
+      countEl.textContent = String(api.GAMES.length).padStart(2, "0");
+      topLabel.textContent = player ? "👤 " + player : "👤 Set Name";
+      topBtn.classList.toggle("needs-name", !player);
+      barName.textContent = player || "Unnamed device";
+      barDevice.textContent = "Device: " + totals.deviceId;
+      const devTxt = totals.totalDevices + (totals.totalDevices === 1 ? " device" : " devices");
+      const plyTxt = totals.totalPlayers + (totals.totalPlayers === 1 ? " player" : " players");
+      const plaTxt = totals.totalPlays + (totals.totalPlays === 1 ? " play" : " plays");
+      barTotals.innerHTML = `<strong>${esc(devTxt)}</strong> · <strong>${esc(plyTxt)}</strong> · <span>${esc(plaTxt)}</span>`;
+      barBtn.textContent = player ? "Switch / Rename" : "Set Name";
+      const connection = api.getConnectionStatus ? api.getConnectionStatus() : "offline";
+      const online = connection === "online";
+      liveIndicator.classList.toggle("is-live", online);
+      liveIndicator.classList.toggle("is-offline", connection === "offline");
+      liveIndicator.classList.toggle("is-checking", connection === "checking");
+      liveIndicator.innerHTML = `<span class="live-dot"></span> ${online ? "Live" : connection === "checking" ? "Checking" : "Local only"}`;
+      liveIndicator.title = online
+        ? "Connected to the shared arcade scoreboard"
+        : "Start the KAIA Arcade server, then open the network URL shown in its terminal.";
+
+      grid.innerHTML = api.GAMES.map((g) => {
+        const s = api.getGameSummary(g.id);
+        const playersTxt = s.uniquePlayers + (s.uniquePlayers === 1 ? " player" : " players");
+        const playsTxt = s.totalPlays + (s.totalPlays === 1 ? " play" : " plays");
+        const holderTxt = s.holder ? "by " + s.holder : (s.highScore !== null ? "Best record" : "No score yet");
+        const href = encodeURI(g.file);
+        return `
+          <li>
+            <a class="game-card" href="${esc(href)}" data-game-href="${esc(href)}" aria-labelledby="${esc(g.id)}-title" aria-describedby="${esc(g.id)}-desc">
+              <div class="cover">
+                <img src="${esc(g.cover)}" width="304" height="126" alt="">
+                <span class="genre" lang="en">${esc(g.genre)}</span>
+                <span class="live-badges">
+                  <span class="live-badge plays-badge">🎮 ${esc(s.totalPlays)}</span>
+                  <span class="live-badge players-badge">👥 ${esc(s.uniquePlayers)}</span>
+                </span>
+              </div>
+              <div class="card-body">
+                <h3 id="${esc(g.id)}-title">${esc(g.title)}</h3>
+                <p id="${esc(g.id)}-desc">${esc(g.desc)}</p>
+                <span class="play" aria-hidden="true"></span>
+              </div>
+              <div class="card-stats">
+                <div class="stat-box">
+                  <span class="stat-label">High Score</span>
+                  <span class="stat-value">${esc(s.formattedHighScore)}</span>
+                  <span class="stat-sub">${esc(holderTxt)}</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">Played</span>
+                  <span class="stat-value">${esc(playersTxt)}</span>
+                  <span class="stat-sub">${esc(playsTxt)}</span>
+                </div>
+              </div>
+            </a>
+          </li>
+        `;
+      }).join("");
+    }
+
+    topBtn.addEventListener("click", () => openNameModal(true));
+    barBtn.addEventListener("click", () => openNameModal(true));
+
+    cancelBtn.addEventListener("click", () => {
+      pendingHref = null;
+      modal.hidden = true;
+    });
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal && !cancelBtn.hidden) {
+        pendingHref = null;
+        modal.hidden = true;
+      }
+    });
+
+    nameForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!api.setPlayer(nameInput.value)) {
+        nameInput.focus();
+        return;
+      }
+      closeAndContinue();
+    });
+
+    grid.addEventListener("click", (e) => {
+      const card = e.target.closest("[data-game-href]");
+      if (!card) return;
+      if (!api.getPlayer()) {
+        e.preventDefault();
+        openNameModal(true, card.getAttribute("href"));
+      }
+    });
+
+    window.addEventListener("pageshow", render);
+    window.addEventListener("focus", render);
+    window.addEventListener("storage", render);
+    window.addEventListener("kaia:player-change", render);
+    window.addEventListener("kaia:live-update", render);
+    window.addEventListener("kaia:live-status", render);
+
+    render();
+    if (api.fetchLiveStats) {
+      api.fetchLiveStats().then(render);
+      // Poll every 3.5s so stats update live across devices
+      setInterval(() => {
+        api.fetchLiveStats();
+      }, 3500);
+    }
+    if (!api.getPlayer()) {
+      openNameModal(true);
+    }
+  })();
+  </script>
+</body>
+</html>

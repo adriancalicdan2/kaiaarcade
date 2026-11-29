@@ -1,0 +1,17 @@
+.game-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.arcade-home, .language-link { color: #e3d6ff; text-underline-offset: 3px; }
+.arcade-home {
+  display: inline-flex; align-items: center; min-height: 40px; white-space: nowrap;
+  padding-right: 13px; border-right: 1px solid #5b6385;
+  font-size: 13px; font-weight: 700; text-decoration: none;
+}
+.arcade-home:hover { text-decoration: underline; }
+.arcade-home:focus-visible, .language-link:focus-visible { outline: 3px solid #faba32; outline-offset: 2px; }
+.language-link { display: inline-block; color: #50386d; font-size: 12px; font-weight: 700; padding-block: 7px; }
+#posible-star-hop:not([data-mode="menu"]) .language-link { display: none; }
+.utilities { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) {
+  .game-heading { flex-wrap: wrap; gap: 0 8px; }
+  .arcade-home { padding-right: 8px; font-size: 12px; }
+  .kaia-player-btn { max-width: 118px; padding: 0 7px; font-size: 11px; }
+}
