@@ -154,6 +154,21 @@ function emptyResponse(status = 204) {
   });
 }
 
+function routeFromPath(pathname) {
+  if (pathname.endsWith("/api/stats")) return "stats";
+  if (pathname.endsWith("/api/stats/sync")) return "sync";
+  if (pathname.includes("/api/stats/game/")) return "game";
+  return "";
+}
+
+function gameIdFromRequest(url) {
+  const fromQuery = url.searchParams.get("gameId");
+  if (fromQuery) return fromQuery;
+  const marker = "/api/stats/game/";
+  const index = url.pathname.indexOf(marker);
+  return index === -1 ? "" : url.pathname.slice(index + marker.length);
+}
+
 async function readReports(store) {
   const { blobs } = await store.list({ prefix: DEVICE_PREFIX });
   const reports = await Promise.all(
@@ -166,13 +181,13 @@ export default async function handler(request) {
   if (request.method === "OPTIONS") return emptyResponse();
 
   const url = new URL(request.url);
-  const route = url.searchParams.get("route");
+  const route = url.searchParams.get("route") || routeFromPath(url.pathname);
   const store = getStore(STORE_NAME);
 
   if (request.method === "GET" && (route === "stats" || route === "game")) {
     const summary = aggregate(await readReports(store));
     if (route === "game") {
-      const gameId = cleanText(url.searchParams.get("gameId"), 64);
+      const gameId = cleanText(gameIdFromRequest(url), 64);
       return json(summary.games[gameId] ?? {
         plays: 0, uniquePlayers: 0, highScore: null, holder: "", players: {},
       });

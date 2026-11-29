@@ -21,3 +21,11 @@ npx netlify deploy --build --prod
 ```
 
 The Netlify build publishes the generated `dist` folder and deploys the shared-stat function from `netlify/functions`.
+
+### Live site
+
+Use the same Netlify address on every phone and computer:
+
+https://kaiaarcade.netlify.app
+
+The local network address (`http://192.168...:8891`) and a downloaded or `file://` copy use a different server, so their scores will not appear on the Netlify site. Open the Netlify address once on the device that contains existing scores; it automatically uploads that device's saved scores. Other devices will see the shared arcade best after a few seconds.

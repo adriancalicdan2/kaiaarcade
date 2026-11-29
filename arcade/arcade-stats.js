@@ -5,6 +5,7 @@
   let _liveCache = null;      // Shared cross-device server stats
   let _liveFetching = false;
   let _liveStatus = "checking";
+  let _syncTimer = null;
 
   const GAMES = [
     {
@@ -257,7 +258,7 @@
     };
     writeRaw(state);
     window.dispatchEvent(new CustomEvent("kaia:player-change", { detail: { player: clean } }));
-    syncToServer();
+    queueSync();
     return clean;
   }
 
@@ -282,7 +283,7 @@
       };
     }
     writeRaw(state);
-    syncToServer();
+    queueSync();
     return entry;
   }
 
@@ -307,7 +308,7 @@
     }
     entry.updatedAt = now;
     writeRaw(state);
-    syncToServer();
+    queueSync();
     return entry;
   }
 
@@ -404,6 +405,12 @@
       }
       .kaia-player-btn:hover { background: #323a63; }
       .kaia-player-btn.unnamed { border-color: #ff6ca7; color: #ffd4e6; }
+      .kaia-global-best {
+        margin: 5px 0 0; min-height: 18px; color: #50386d;
+        font-size: 11px; font-weight: 800; line-height: 1.35;
+      }
+      .kaia-global-best.is-live { color: #176743; }
+      .kaia-global-best.is-offline { color: #865170; }
       .kaia-name-backdrop {
         position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
         padding: 16px; background: rgba(12, 16, 36, 0.82); backdrop-filter: blur(2px);
@@ -545,8 +552,17 @@
     if (!GAME_MAP[gameId]) return null;
     injectGameModalStyles();
     const utilities = document.querySelector(".utilities");
+    const help = document.querySelector(".help");
     let badge = null;
+    let globalBest = null;
     const modal = createGameModal(() => updateBadge());
+
+    if (help) {
+      globalBest = document.createElement("p");
+      globalBest.className = "kaia-global-best";
+      globalBest.setAttribute("aria-live", "polite");
+      help.insertAdjacentElement("afterend", globalBest);
+    }
 
     function updateBadge() {
       if (!badge) return;
@@ -554,6 +570,28 @@
       badge.textContent = name ? "👤 " + name : "👤 Set Name";
       badge.classList.toggle("unnamed", !name);
       badge.title = name ? `Playing as ${name} (${getDeviceId()}). Click to switch or rename.` : "Set your player / device name";
+    }
+
+    function updateGlobalBest() {
+      if (!globalBest) return;
+      const status = getConnectionStatus();
+      const summary = getGameSummary(gameId);
+      globalBest.classList.toggle("is-live", status === "online");
+      globalBest.classList.toggle("is-offline", status === "offline");
+      if (status === "checking") {
+        globalBest.textContent = "Arcade best: Checking shared scores…";
+        return;
+      }
+      if (status === "offline") {
+        globalBest.textContent = "Arcade best: Shared score unavailable";
+        return;
+      }
+      if (summary.highScore === null) {
+        globalBest.textContent = "Arcade best: No score yet";
+        return;
+      }
+      globalBest.textContent = "Arcade best: " + summary.formattedHighScore
+        + (summary.holder ? " · " + summary.holder : "");
     }
 
     if (utilities) {
@@ -566,6 +604,12 @@
     }
 
     window.addEventListener("kaia:player-change", updateBadge);
+    window.addEventListener("kaia:live-update", updateGlobalBest);
+    window.addEventListener("kaia:live-status", updateGlobalBest);
+    updateGlobalBest();
+    fetchLiveStats().finally(updateGlobalBest);
+    const refreshTimer = window.setInterval(() => fetchLiveStats(), 3500);
+    window.addEventListener("pagehide", () => window.clearInterval(refreshTimer), { once: true });
 
     return {
       ensurePlayer(cb) {
@@ -626,6 +670,14 @@
     } catch { updateLiveStatus("offline"); }
   }
 
+  function queueSync() {
+    window.clearTimeout(_syncTimer);
+    _syncTimer = window.setTimeout(() => {
+      _syncTimer = null;
+      syncToServer();
+    }, 700);
+  }
+
   async function fetchLiveStats() {
     if (_liveFetching) return _liveCache;
     _liveFetching = true;
@@ -651,6 +703,13 @@
 
   // Auto-sync on load
   setTimeout(() => syncToServer(), 300);
+  window.addEventListener("pagehide", () => {
+    if (_syncTimer !== null) {
+      window.clearTimeout(_syncTimer);
+      _syncTimer = null;
+      syncToServer();
+    }
+  });
 
   window.KAIA_ARCADE = {
     GAMES,
