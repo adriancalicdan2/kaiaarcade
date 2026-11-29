@@ -364,6 +364,7 @@ body.playing { padding: 8px 10px; }
     ctx.drawImage(images.stage, 0, 0, width, height);
     ctx.drawImage(images.logo, Math.round(540 * sx - 52 * s), Math.round(23 * sy), Math.round(104 * s), Math.round(70 * s));
     ctx.drawImage(images.title, Math.round(539 * sx - 451 * s), Math.round(92 * sy), Math.round(902 * s), Math.round(182 * s));
+    ctx.save(); ctx.textAlign = "center"; ctx.font = `900 ${Math.round(42 * s)}px monospace`; ctx.lineWidth = 4; ctx.strokeStyle = "#211d3c"; ctx.fillStyle = "#fff5db"; ctx.strokeText("SKY HOP", width / 2, 300 * sy); ctx.fillText("SKY HOP", width / 2, 300 * sy); ctx.restore();
     members.forEach((m, i) => {
       const x = starts[i] * sx, ground = grounds[i] * sy;
       const bob = reduced.matches ? 0 : Math.round(Math.sin(clock * 3.6 + i) * 1.1);
