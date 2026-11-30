@@ -2,6 +2,7 @@ import { getStore } from "@netlify/blobs";
 
 const STORE_NAME = "kaia-arcade-stats-v1";
 const DEVICE_PREFIX = "devices/";
+const NAME_PREFIX = "names/";
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_GAMES_PER_DEVICE = 100;
 const MAX_PLAYERS_PER_GAME = 100;
@@ -12,6 +13,17 @@ const HIDDEN_PLAYERS = new Set(["", "Guest", "Saved on device"]);
 
 function cleanText(value, limit = 64) {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, limit) : "";
+}
+
+function nameIdentity(value) {
+  return cleanText(value, 24).normalize("NFKC").toLowerCase();
+}
+
+const HIDDEN_PLAYER_IDENTITIES = new Set([...HIDDEN_PLAYERS].filter(Boolean).map(nameIdentity));
+
+function nameKey(value) {
+  const bytes = new TextEncoder().encode(nameIdentity(value));
+  return NAME_PREFIX + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function positiveInt(value) {
@@ -60,8 +72,20 @@ function cleanDeviceReport(payload) {
     if (gameId) games[gameId] = cleanGameReport(report);
   }
 
+  const player = cleanText(payload.currentPlayer, 24);
+  const names = new Set(
+    (Array.isArray(payload.names) ? payload.names : [])
+      .map((name) => cleanText(name, 24))
+      .filter(Boolean),
+  );
+  if (player) names.add(player);
+  for (const game of Object.values(games)) {
+    for (const name of Object.keys(game.players)) names.add(name);
+  }
+
   return {
-    player: cleanText(payload.currentPlayer, 24),
+    player,
+    names: [...names],
     lastSeen: Date.now(),
     games,
   };
@@ -78,6 +102,10 @@ function aggregate(reports) {
 
   for (const report of reports) {
     if (!report || typeof report !== "object" || !report.games || typeof report.games !== "object") continue;
+    const registeredPlayer = nameIdentity(report.player);
+    if (registeredPlayer && !HIDDEN_PLAYER_IDENTITIES.has(registeredPlayer)) {
+      allPlayers.add(registeredPlayer);
+    }
     for (const [gameId, game] of Object.entries(report.games)) {
       const entry = entries.get(gameId) ?? {
         plays: 0,
@@ -101,11 +129,12 @@ function aggregate(reports) {
 
   const games = {};
   for (const [gameId, entry] of entries) {
-    const visiblePlayers = [];
+    const visiblePlayers = new Set();
     for (const [name, record] of Object.entries(entry.players)) {
-      if (!HIDDEN_PLAYERS.has(name)) {
-        visiblePlayers.push(name);
-        allPlayers.add(name);
+      const identity = nameIdentity(name);
+      if (!HIDDEN_PLAYER_IDENTITIES.has(identity)) {
+        visiblePlayers.add(identity);
+        allPlayers.add(identity);
       }
       if (isBetter(gameId, record.best, entry.highScore)) {
         entry.highScore = record.best;
@@ -115,7 +144,7 @@ function aggregate(reports) {
     totalPlays += entry.plays;
     games[gameId] = {
       plays: entry.plays,
-      uniquePlayers: visiblePlayers.length,
+      uniquePlayers: visiblePlayers.size,
       highScore: entry.highScore,
       holder: entry.holder,
       players: entry.players,
@@ -157,6 +186,7 @@ function emptyResponse(status = 204) {
 function routeFromPath(pathname) {
   if (pathname.endsWith("/api/stats")) return "stats";
   if (pathname.endsWith("/api/stats/sync")) return "sync";
+  if (pathname.endsWith("/api/stats/name")) return "name";
   if (pathname.includes("/api/stats/game/")) return "game";
   return "";
 }
@@ -169,12 +199,62 @@ function gameIdFromRequest(url) {
   return index === -1 ? "" : url.pathname.slice(index + marker.length);
 }
 
-async function readReports(store) {
+async function readDeviceReports(store) {
   const { blobs } = await store.list({ prefix: DEVICE_PREFIX });
   const reports = await Promise.all(
-    blobs.slice(0, MAX_DEVICES).map(({ key }) => store.get(key, { type: "json" })),
+    blobs.slice(0, MAX_DEVICES).map(async ({ key }) => ({
+      deviceId: key.slice(DEVICE_PREFIX.length),
+      report: await store.get(key, { type: "json" }),
+    })),
   );
-  return reports.filter(Boolean);
+  return reports.filter(({ report }) => report);
+}
+
+async function readReports(store) {
+  return (await readDeviceReports(store)).map(({ report }) => report);
+}
+
+function deviceHasName(report, identity) {
+  const names = [
+    report.player,
+    ...(Array.isArray(report.names) ? report.names : []),
+    ...Object.values(report.games || {}).flatMap((game) => Object.keys(game.players || {})),
+  ];
+  return names.some((name) => name && nameIdentity(name) === identity);
+}
+
+async function claimPlayerName(store, deviceId, rawName) {
+  const name = cleanText(rawName, 24);
+  const identity = nameIdentity(name);
+  if (!identity) return { error: "A player name is required", status: 400 };
+  if (HIDDEN_PLAYER_IDENTITIES.has(identity)) {
+    return { error: "That name is reserved", status: 400 };
+  }
+
+  const reports = await readDeviceReports(store);
+  if (reports.some(({ deviceId: ownerId, report }) =>
+    ownerId !== deviceId && deviceHasName(report, identity))) {
+    return { error: "That name is already in use on another device", status: 409 };
+  }
+
+  const key = nameKey(name);
+  const reservation = await store.setJSON(key, { deviceId, name }, { onlyIfNew: true });
+  if (!reservation.modified) {
+    const owner = await store.get(key, { type: "json" });
+    if (owner?.deviceId !== deviceId) {
+      return { error: "That name is already in use on another device", status: 409 };
+    }
+  }
+
+  const keyForDevice = deviceKey(deviceId);
+  const existing = await store.get(keyForDevice, { type: "json" });
+  const report = cleanDeviceReport({
+    currentPlayer: name,
+    names: existing?.names || [],
+    games: existing?.games || {},
+  });
+  await store.setJSON(keyForDevice, report);
+  return { report: await readReports(store) };
 }
 
 export default async function handler(request) {
@@ -212,11 +292,43 @@ export default async function handler(request) {
     const id = cleanText(payload.deviceId, 64);
     if (!id) return json({ error: "A device ID is required" }, 400);
 
-    await store.setJSON(deviceKey(id), cleanDeviceReport(payload));
+    const name = cleanText(payload.currentPlayer, 24);
+    if (name) {
+      const claim = await claimPlayerName(store, id, name);
+      if (claim.error) return json({ error: claim.error }, claim.status);
+    }
+    const key = deviceKey(id);
+    const existing = await store.get(key, { type: "json" });
+    const report = cleanDeviceReport({
+      ...payload,
+      names: existing?.names || [],
+    });
+    await store.setJSON(key, report);
     return json(aggregate(await readReports(store)));
+  }
+
+  if (request.method === "POST" && route === "name") {
+    const rawBody = await request.text();
+    if (!rawBody || new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+      return json({ error: "Invalid request body" }, 400);
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "Invalid JSON" }, 400);
+    }
+    if (!payload || typeof payload !== "object") return json({ error: "Invalid JSON" }, 400);
+
+    const id = cleanText(payload.deviceId, 64);
+    if (!id) return json({ error: "A device ID is required" }, 400);
+    const claim = await claimPlayerName(store, id, payload.name);
+    if (claim.error) return json({ error: claim.error }, claim.status);
+    return json(aggregate(claim.report));
   }
 
   return json({ error: "Not found" }, 404);
 }
 
-export { aggregate, cleanDeviceReport };
+export { aggregate, claimPlayerName, cleanDeviceReport, nameKey };

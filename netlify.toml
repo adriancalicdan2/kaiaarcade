@@ -16,6 +16,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/stats/name"
+  to = "/.netlify/functions/arcade-stats?route=name"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/stats/game/:gameId"
   to = "/.netlify/functions/arcade-stats?route=game&gameId=:gameId"
   status = 200

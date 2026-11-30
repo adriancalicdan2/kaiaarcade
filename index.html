@@ -57,7 +57,7 @@
           <span class="live-pill is-checking" id="bar-live-indicator" title="Checking the shared scoreboard"><span class="live-dot"></span> Checking</span>
           <span>Player: <strong id="bar-player-name">Not set</strong></span>
           <span class="device-tag" id="bar-device-id">Device: —</span>
-          <span id="bar-totals">0 devices · 0 players · 0 plays</span>
+          <span id="bar-totals">0 players · 0 plays</span>
         </div>
         <button type="button" class="bar-btn" id="bar-player-btn">Set / Switch Name</button>
       </div>
@@ -73,7 +73,7 @@
   <div class="name-modal" id="name-modal" hidden>
     <div class="name-dialog" role="dialog" aria-modal="true" aria-labelledby="name-dialog-title">
       <h2 id="name-dialog-title">Player / Device Name</h2>
-      <p>Name this player or device so every game tracks your high score and play count.</p>
+      <p>Choose a unique player name for this device so every game tracks your high score and play count.</p>
       <span class="device-tag" id="modal-device-id">Device ID: —</span>
       <form class="name-form" id="name-form">
         <input class="name-input" id="name-input" type="text" maxlength="24" placeholder="e.g. Sophia or MacBook-1" required autocomplete="nickname">
@@ -167,8 +167,14 @@
         chip.className = "name-chip" + (p.name === current ? " active" : "");
         chip.textContent = p.name;
         chip.addEventListener("click", () => {
-          api.setPlayer(p.name);
-          closeAndContinue();
+          nameInput.value = p.name;
+          nameInput.setCustomValidity("");
+          api.setPlayer(p.name).then((player) => {
+            if (player) closeAndContinue();
+          }).catch((error) => {
+            nameInput.setCustomValidity(error.message);
+            nameInput.reportValidity();
+          });
         });
         chipsEl.appendChild(chip);
       }
@@ -196,10 +202,9 @@
       topBtn.classList.toggle("needs-name", !player);
       barName.textContent = player || "Unnamed device";
       barDevice.textContent = "Device: " + totals.deviceId;
-      const devTxt = totals.totalDevices + (totals.totalDevices === 1 ? " device" : " devices");
       const plyTxt = totals.totalPlayers + (totals.totalPlayers === 1 ? " player" : " players");
       const plaTxt = totals.totalPlays + (totals.totalPlays === 1 ? " play" : " plays");
-      barTotals.innerHTML = `<strong>${esc(devTxt)}</strong> · <strong>${esc(plyTxt)}</strong> · <span>${esc(plaTxt)}</span>`;
+      barTotals.innerHTML = `<strong>${esc(plyTxt)}</strong> · <span>${esc(plaTxt)}</span>`;
       barBtn.textContent = player ? "Switch / Rename" : "Set Name";
       const connection = api.getConnectionStatus ? api.getConnectionStatus() : "offline";
       const online = connection === "online";
@@ -215,7 +220,7 @@
         const s = api.getGameSummary(g.id);
         const playersTxt = s.uniquePlayers + (s.uniquePlayers === 1 ? " player" : " players");
         const playsTxt = s.totalPlays + (s.totalPlays === 1 ? " play" : " plays");
-        const holderTxt = s.holder ? "by " + s.holder : (s.highScore !== null ? "Best record" : "No score yet");
+        const holderTxt = s.holder ? "Player: " + s.holder : (s.highScore !== null ? "Best record" : "No score yet");
         const href = encodeURI(g.file);
         return `
           <li>
@@ -267,13 +272,17 @@
       }
     });
 
+    nameInput.addEventListener("input", () => nameInput.setCustomValidity(""));
+
     nameForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (!api.setPlayer(nameInput.value)) {
-        nameInput.focus();
-        return;
-      }
-      closeAndContinue();
+      nameInput.setCustomValidity("");
+      api.setPlayer(nameInput.value).then((player) => {
+        if (player) closeAndContinue();
+      }).catch((error) => {
+        nameInput.setCustomValidity(error.message);
+        nameInput.reportValidity();
+      });
     });
 
     grid.addEventListener("click", (e) => {
@@ -289,6 +298,7 @@
     window.addEventListener("focus", render);
     window.addEventListener("storage", render);
     window.addEventListener("kaia:player-change", render);
+    window.addEventListener("kaia:player-conflict", () => openNameModal(false));
     window.addEventListener("kaia:live-update", render);
     window.addEventListener("kaia:live-status", render);
     window.addEventListener("kaia:lives-change", renderLives);

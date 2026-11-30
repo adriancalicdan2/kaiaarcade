@@ -14,6 +14,7 @@ import socket
 import sys
 import threading
 import time
+import unicodedata
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -35,6 +36,19 @@ def _clean_text(value, limit=64):
     if not isinstance(value, str):
         return ""
     return " ".join(value.split())[:limit]
+
+
+def _name_identity(value):
+    return unicodedata.normalize("NFKC", _clean_text(value, 24)).lower()
+
+
+_HIDDEN_PLAYER_IDENTITIES = {
+    _name_identity(value) for value in _HIDDEN_PLAYERS if value
+}
+
+
+class NameInUseError(ValueError):
+    pass
 
 
 def _positive_int(value):
@@ -88,9 +102,8 @@ def _clean_game_report(value):
 def _normalise_stats(raw):
     """Accept the older aggregate file once, then use device snapshots.
 
-    A device always replaces only its own snapshot. This makes repeated syncs
-    idempotent and lets two devices using the same player name both contribute
-    to that player's total.
+    A device replaces only its own snapshot and keeps all names it has used,
+    so repeated syncs remain idempotent and names stay tied to one device.
     """
     data = _empty_stats()
     if not isinstance(raw, dict):
@@ -109,10 +122,23 @@ def _normalise_stats(raw):
                     gid = _clean_text(game_id, 64)
                     if gid:
                         games[gid] = _clean_game_report(report)
+            names = raw_device.get("names", [])
+            if not isinstance(names, list):
+                names = []
+            names = [_clean_text(name, 24) for name in names]
+            names.extend(
+                name
+                for game in games.values()
+                for name in game["players"]
+            )
+            player = _clean_text(raw_device.get("player"), 24)
+            if player:
+                names.append(player)
             data["devices"][device_id] = {
-                "player": _clean_text(raw_device.get("player"), 24),
+                "player": player,
                 "lastSeen": _positive_int(raw_device.get("lastSeen")),
                 "games": games,
+                "names": list(dict.fromkeys(name for name in names if name)),
             }
 
     # The first incomplete version stored a top-level aggregate. Preserve it
@@ -127,6 +153,13 @@ def _normalise_stats(raw):
                 for game_id, report in list(legacy_games.items())[:100]
                 if _clean_text(game_id, 64)
             },
+            "names": list(dict.fromkeys(
+                name
+                for game in legacy_games.values()
+                if isinstance(game, dict)
+                for name in game.get("players", {})
+                if _clean_text(name, 24)
+            )),
         }
     return data
 
@@ -148,11 +181,47 @@ def _write_stats(data):
     os.replace(temp_path, STATS_FILE)
 
 
+def claim_player_name(stats, device_id, name):
+    """Reserve a player name for one device and persist its current assignment."""
+    clean_name = _clean_text(name, 24)
+    identity = _name_identity(clean_name)
+    if not identity:
+        raise ValueError("A player name is required")
+    if identity in {_name_identity(value) for value in _HIDDEN_PLAYERS if value}:
+        raise ValueError("That name is reserved")
+
+    for owner_id, device in stats["devices"].items():
+        if owner_id == device_id:
+            continue
+        names = list(device.get("names", []))
+        names.append(device.get("player", ""))
+        for game in device.get("games", {}).values():
+            names.extend(game.get("players", {}).keys())
+        if any(_name_identity(existing) == identity for existing in names if existing):
+            raise NameInUseError("That name is already in use on another device")
+
+    device = stats["devices"].setdefault(device_id, {
+        "player": "",
+        "lastSeen": 0,
+        "games": {},
+        "names": [],
+    })
+    device["player"] = clean_name
+    device["lastSeen"] = int(time.time())
+    names = device.setdefault("names", [])
+    if not any(_name_identity(existing) == identity for existing in names):
+        names.append(clean_name)
+    return stats
+
+
 def merge_device(stats, payload):
     """Replace one device's full report, leaving other devices untouched."""
     device_id = _clean_text(payload.get("deviceId"), 64) if isinstance(payload, dict) else ""
     if not device_id:
         raise ValueError("A device ID is required")
+    player = _clean_text(payload.get("currentPlayer"), 24)
+    if player:
+        claim_player_name(stats, device_id, player)
 
     source_games = payload.get("games", {})
     games = {}
@@ -162,10 +231,19 @@ def merge_device(stats, payload):
             if gid:
                 games[gid] = _clean_game_report(report)
 
+    previous = stats["devices"].get(device_id, {})
+    names = list(previous.get("names", []))
+    if player and not any(_name_identity(existing) == _name_identity(player) for existing in names):
+        names.append(player)
+    for game in games.values():
+        for name in game["players"]:
+            if not any(_name_identity(existing) == _name_identity(name) for existing in names):
+                names.append(name)
     stats["devices"][device_id] = {
-        "player": _clean_text(payload.get("currentPlayer"), 24),
+        "player": player,
         "lastSeen": int(time.time()),
         "games": games,
+        "names": names,
     }
     return stats
 
@@ -181,6 +259,9 @@ def build_response(stats):
         imported = device_id == "IMPORTED-LEGACY"
         if not imported:
             device_count += 1
+            player = _clean_text(device.get("player"), 24)
+            if player and _name_identity(player) not in _HIDDEN_PLAYER_IDENTITIES:
+                player_names.add(_name_identity(player))
         for game_id, report in device.get("games", {}).items():
             entry = aggregate.setdefault(game_id, {
                 "plays": 0,
@@ -206,11 +287,12 @@ def build_response(stats):
 
     games = {}
     for game_id, entry in aggregate.items():
-        visible_players = []
+        visible_players = set()
         for name, record in entry["players"].items():
-            if name not in _HIDDEN_PLAYERS:
-                visible_players.append(name)
-                player_names.add(name)
+            identity = _name_identity(name)
+            if identity not in _HIDDEN_PLAYER_IDENTITIES:
+                visible_players.add(identity)
+                player_names.add(identity)
             if _is_better(game_id, record["best"], entry["highScore"]):
                 entry["highScore"] = record["best"]
                 entry["holder"] = name
@@ -253,7 +335,8 @@ class ArcadeHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if urlparse(self.path).path != "/api/stats/sync":
+        path = urlparse(self.path).path
+        if path not in {"/api/stats/sync", "/api/stats/name"}:
             self._json({"error": "Not found"}, 404)
             return
         try:
@@ -272,9 +355,19 @@ class ArcadeHandler(SimpleHTTPRequestHandler):
             return
         try:
             with _LOCK:
-                stats = merge_device(_read_stats(), payload)
+                stats = _read_stats()
+                if path == "/api/stats/name":
+                    device_id = _clean_text(payload.get("deviceId"), 64)
+                    if not device_id:
+                        raise ValueError("A device ID is required")
+                    claim_player_name(stats, device_id, payload.get("name"))
+                else:
+                    merge_device(stats, payload)
                 _write_stats(stats)
                 response = build_response(stats)
+        except NameInUseError as error:
+            self._json({"error": str(error)}, 409)
+            return
         except ValueError as error:
             self._json({"error": str(error)}, 400)
             return

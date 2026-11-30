@@ -135,6 +135,10 @@
     return String(name || "").replace(/\s+/g, " ").trim().slice(0, 24);
   }
 
+  function playerIdentity(name) {
+    return cleanName(name).normalize("NFKC").toLowerCase();
+  }
+
   function readRaw() {
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -329,10 +333,30 @@
       .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   }
 
-  function setPlayer(name) {
+  async function setPlayer(name) {
     const clean = cleanName(name);
     if (!clean) return false;
     const state = getState();
+    let response;
+    try {
+      response = await fetch(API_BASE + "/api/stats/name", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId: state.deviceId, name: clean }),
+      });
+    } catch (error) {
+      updateLiveStatus("offline");
+      throw new Error("Could not verify the name. Connect to the arcade server and try again.", { cause: error });
+    }
+    updateLiveStatus("online");
+    if (response.status === 409) {
+      throw new Error("That name is already in use on another device. Choose a different name.");
+    }
+    if (!response.ok) {
+      throw new Error(`Name could not be saved (server returned ${response.status}).`);
+    }
+    updateLiveCache(await response.json());
+
     const now = Date.now();
     state.currentPlayer = clean;
     state.players[clean] = {
@@ -419,6 +443,8 @@
       if (isBetter(gameId, live.highScore, highScore)) {
         highScore = live.highScore;
         holder = live.holder || "";
+      } else if (live.highScore === highScore && live.holder) {
+        holder = live.holder;
       }
     }
 
@@ -438,12 +464,18 @@
   function getTotals() {
     const state = getState();
     let totalPlays = 0;
-    const uniqueSet = new Set(Object.keys(state.players));
+    const hiddenPlayers = new Set(["guest", "saved on device"]);
+    const uniqueSet = new Set(
+      Object.keys(state.players)
+        .map(playerIdentity)
+        .filter((name) => name && !hiddenPlayers.has(name)),
+    );
     for (const g of GAMES) {
       const entry = ensureGameEntry(state, g.id);
       totalPlays += entry.plays;
       for (const p of Object.keys(entry.players)) {
-        if (p !== "Saved on device") uniqueSet.add(p);
+        const identity = playerIdentity(p);
+        if (identity && !hiddenPlayers.has(identity)) uniqueSet.add(identity);
       }
     }
 
@@ -553,7 +585,7 @@
     backdrop.innerHTML = `
       <div class="kaia-name-card" role="dialog" aria-modal="true" aria-labelledby="kaia-name-title">
         <h2 id="kaia-name-title">Player / Device Name</h2>
-        <p>Enter your name so your plays and high scores are saved under your profile.</p>
+        <p>Choose a unique player name for this device so your plays and high scores are saved under your profile.</p>
         <div class="kaia-name-device" data-device-label></div>
         <form class="kaia-name-form" data-name-form>
           <input class="kaia-name-input" type="text" maxlength="24" placeholder="e.g. Sophia or MacBook" required autocomplete="nickname">
@@ -587,11 +619,18 @@
           b.className = "kaia-name-chip" + (p.name === current ? " active" : "");
           b.textContent = p.name;
           b.addEventListener("click", () => {
-            setPlayer(p.name);
-            backdrop.hidden = true;
-            if (onAfterSave) onAfterSave();
-            const cb = pendingCb; pendingCb = null;
-            if (cb) cb();
+            input.value = p.name;
+            input.setCustomValidity("");
+            setPlayer(p.name).then((player) => {
+              if (!player) return;
+              backdrop.hidden = true;
+              if (onAfterSave) onAfterSave();
+              const cb = pendingCb; pendingCb = null;
+              if (cb) cb();
+            }).catch((error) => {
+              input.setCustomValidity(error.message);
+              input.reportValidity();
+            });
           });
           chipsEl.appendChild(b);
         }
@@ -619,15 +658,22 @@
 
     backdrop.querySelector("[data-name-form]").addEventListener("submit", (e) => {
       e.preventDefault();
-      if (!setPlayer(input.value)) {
-        input.focus();
-        return;
-      }
-      backdrop.hidden = true;
-      if (onAfterSave) onAfterSave();
-      const cb = pendingCb; pendingCb = null;
-      if (cb) cb();
+      input.setCustomValidity("");
+      setPlayer(input.value).then((player) => {
+        if (!player) {
+          input.focus();
+          return;
+        }
+        backdrop.hidden = true;
+        if (onAfterSave) onAfterSave();
+        const cb = pendingCb; pendingCb = null;
+        if (cb) cb();
+      }).catch((error) => {
+        input.setCustomValidity(error.message);
+        input.reportValidity();
+      });
     });
+    input.addEventListener("input", () => input.setCustomValidity(""));
 
     return backdrop;
   }
@@ -675,7 +721,7 @@
         return;
       }
       globalBest.textContent = "Arcade best: " + summary.formattedHighScore
-        + (summary.holder ? " · " + summary.holder : "");
+        + (summary.holder ? " · Player: " + summary.holder : "");
     }
 
     if (utilities) {
@@ -688,6 +734,7 @@
     }
 
     window.addEventListener("kaia:player-change", updateBadge);
+    window.addEventListener("kaia:player-conflict", () => modal.openPrompt(false));
     window.addEventListener("kaia:live-update", updateGlobalBest);
     window.addEventListener("kaia:live-status", updateGlobalBest);
     updateGlobalBest();
@@ -763,6 +810,15 @@
       });
       if (resp.ok) {
         updateLiveCache(await resp.json());
+      } else if (resp.status === 409) {
+        updateLiveStatus("online");
+        const state = getState();
+        if (state.currentPlayer) {
+          state.currentPlayer = "";
+          writeRaw(state);
+          window.dispatchEvent(new CustomEvent("kaia:player-change", { detail: { player: "" } }));
+        }
+        window.dispatchEvent(new CustomEvent("kaia:player-conflict"));
       } else {
         updateLiveStatus("offline");
       }
