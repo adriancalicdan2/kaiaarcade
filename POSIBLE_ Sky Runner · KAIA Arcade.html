@@ -116,7 +116,7 @@ canvas { touch-action: none; }
       <div class="select-row">
         <div class="pick">
           <button class="btn" type="button" data-act="prev" aria-label="Previous character">◀</button>
-          <div class="pick-name"><span>PICK A CHARACTER</span><strong data-character aria-live="polite">Cream</strong></div>
+          <div class="pick-name"><span>PICK A CHARACTER</span><strong data-character aria-live="polite">Angela</strong></div>
           <button class="btn" type="button" data-act="next" aria-label="Next character">▶</button>
         </div>
       </div>
@@ -176,6 +176,7 @@ canvas { touch-action: none; }
   }
   function savePrefs() { try { localStorage.setItem(prefKey, JSON.stringify({ selected, soundOn, best })); } catch { /* optional */ } }
   try { applyPrefs(JSON.parse(localStorage.getItem(prefKey))); } catch { /* optional */ }
+  syncPickers();
 
   function prepareAudio() {
     if (!soundOn) return;
