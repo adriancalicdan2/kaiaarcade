@@ -104,6 +104,40 @@
       return div.innerHTML;
     }
 
+    function formatLifeTime(ms) {
+      const seconds = Math.max(0, Math.ceil(ms / 1000));
+      return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    }
+
+    function lifeMarkup(gameId) {
+      const life = api.getLifeStatus(gameId);
+      const full = life.lives >= life.maxLives;
+      const hearts = "♥".repeat(life.lives)
+        + (full ? "" : `<span class="empty">${"♥".repeat(life.maxLives - life.lives)}</span>`);
+      const timer = full ? "Full lives" : "Next life " + formatLifeTime(life.nextLifeInMs);
+      return `<div class="life-box" data-life-game="${esc(gameId)}">
+        <span class="life-hearts" aria-label="${life.lives} of ${life.maxLives} lives">${hearts}</span>
+        <span class="life-timer${full ? " is-full" : life.lives === 0 ? " is-empty" : ""}">${esc(timer)}</span>
+      </div>`;
+    }
+
+    function renderLives() {
+      for (const box of document.querySelectorAll("[data-life-game]")) {
+        const life = api.getLifeStatus(box.dataset.lifeGame);
+        const full = life.lives >= life.maxLives;
+        const hearts = "♥".repeat(life.lives)
+          + (full ? "" : `<span class="empty">${"♥".repeat(life.maxLives - life.lives)}</span>`);
+        const heartsEl = box.querySelector(".life-hearts");
+        const timerEl = box.querySelector(".life-timer");
+        const timer = full ? "Full lives" : "Next life " + formatLifeTime(life.nextLifeInMs);
+        if (heartsEl.innerHTML !== hearts) heartsEl.innerHTML = hearts;
+        heartsEl.setAttribute("aria-label", life.lives + " of " + life.maxLives + " lives");
+        if (timerEl.textContent !== timer) timerEl.textContent = timer;
+        timerEl.classList.toggle("is-full", full);
+        timerEl.classList.toggle("is-empty", life.lives === 0);
+      }
+    }
+
     function openNameModal(allowCancel, nextHref = null) {
       pendingHref = nextHref;
       const current = api.getPlayer();
@@ -196,6 +230,7 @@
                   <span class="stat-value">${esc(playersTxt)}</span>
                   <span class="stat-sub">${esc(playsTxt)}</span>
                 </div>
+                ${lifeMarkup(g.id)}
               </div>
             </a>
           </li>
@@ -242,8 +277,11 @@
     window.addEventListener("kaia:player-change", render);
     window.addEventListener("kaia:live-update", render);
     window.addEventListener("kaia:live-status", render);
+    window.addEventListener("kaia:lives-change", renderLives);
 
     render();
+    renderLives();
+    setInterval(renderLives, 1000);
     if (api.fetchLiveStats) {
       api.fetchLiveStats().then(render);
       // Poll every 3.5s so stats update live across devices

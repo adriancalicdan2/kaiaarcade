@@ -247,16 +247,16 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   const prefKey = "kaia-star-quest-v1";
   const bonusLife = window.KAIA_BONUS_LIFE?.create({
     gameId: "star-quest",
-    onReward() {
-      if (!run || mode !== "lost") return;
-      run.lives = 1; setMode("running"); respawn(); updateHud();
+    onReward(lifeStatus) {
+      if (!run || mode !== "lost") { start(); return; }
+      run.lives = lifeStatus.lives; setMode("running"); respawn(); updateHud();
       showNotice("KAIA bonus life! Keep exploring!", 2);
     },
   });
   let bank = 0, shots = [], shopOpen = false;
   const owned = { heart: 0, double: 0, dash: 0, magnet: 0, shot: 0 };
   const SKILLS = [
-    { id: "heart", name: "Heart Charm", desc: "Start every level with +1 heart", cost: [25, 50] },
+    { id: "heart", name: "Heart Charm", desc: "Start every level with a shield", cost: [25, 50] },
     { id: "double", name: "Double Jump", desc: "Jump again in mid-air", cost: [30] },
     { id: "dash", name: "Star Dash", desc: "Burst forward and smash critters (Shift / DASH)", cost: [45] },
     { id: "magnet", name: "Star Magnet", desc: "Nearby stars fly to you", cost: [35] },
@@ -357,6 +357,9 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
         : next === "lost" ? "Out of hearts on level " + (levelIndex + 1) + ". ★ " + run.stars + " / " + run.total + "  ·  Bank ★ " + bank
         : "★ " + run.stars + " / " + run.total + "  ·  " + formatTime(run.time) + "  ·  Bank ★ " + bank + (last5 ? "  ·  You beat every level!" : "");
       btn("primary").textContent = next === "paused" ? "Resume" : next === "lost" ? "Try again" : last5 ? "Play again" : "Next level";
+      const outOfLives = next === "lost" && (_arcade?.getLifeStatus("star-quest").lives ?? 0) === 0;
+      if (outOfLives) btn("primary").textContent = "Out of lives";
+      btn("primary").disabled = outOfLives;
       live.textContent = heads[next] + " " + find("[data-detail]").textContent;
       btn("primary").focus({ preventScroll: true });
       if (next === "lost") bonusLife?.offer(find(".dialog-actions"));
@@ -394,7 +397,8 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
       }
       map.push(line);
     }
-    run = { lives: 3 + owned.heart, maxLives: 3 + owned.heart, time: 0, stars: 0, total, spawn, cp, cpOn: false, goal, banked: false, fx: { shield: false, boots: 0, jump: 0, shot: 0 } }; shots = [];
+    const lifeStatus = _arcade?.getLifeStatus("star-quest");
+    run = { lives: lifeStatus?.lives ?? 3, maxLives: 3, time: 0, stars: 0, total, spawn, cp, cpOn: false, goal, banked: false, fx: { shield: owned.heart > 0, boots: 0, jump: 0, shot: 0 } }; shots = [];
     player = { x: spawn.x, y: spawn.y, vx: 0, vy: 0, face: 1, grounded: true, grace: .09, jumping: false, invuln: 0, dash: 0, dashCd: 0, shotCd: 0, jumpsLeft: owned.double };
     camera = clamp(player.x - width * .34, 0, cols * TS - width);
   }
@@ -407,6 +411,8 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   function start(i = levelSel) {
     if (!tile) return;
     if (_arcade && !window.KAIA_ARCADE.getPlayer()) { _arcade.ensurePlayer(() => start(i)); return; }
+    const lifeStatus = _arcade?.getLifeStatus("star-quest");
+    if (lifeStatus && lifeStatus.lives <= 0) { bonusLife?.showBlocked(); return; }
     _arcade?.recordPlay();
     bonusLife?.reset();
     prepareAudio(); loadLevel(i); setMode("running"); updateHud();
@@ -441,13 +447,13 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
     if (kind === "heal" && run.lives >= run.maxLives) kind = "shield";
     const msg = { shield: "Shield!", boots: "Speed boots!", jump: "Spring jump!", shot: "Star shot!", heal: "+1 heart!" }[kind];
     if (kind === "shield") fx.shield = true; else if (kind === "boots") fx.boots = 14; else if (kind === "jump") fx.jump = 14;
-    else if (kind === "shot") fx.shot = 14; else run.lives++;
+    else if (kind === "shot") fx.shot = 14; else run.lives = _arcade?.grantLife("star-quest", 1).lives ?? Math.min(run.maxLives, run.lives + 1);
     showNotice(msg, 1.8); notes([523, 659, 880], .05); updateHud();
   }
   function hurt() {
     if (player.invuln > 0) return;
     if (run.fx.shield) { run.fx.shield = false; player.invuln = .9; showNotice("Shield broke!", 1.2); notes([300, 200], .05); updateHud(); return; }
-    run.lives--; updateHud(); notes([220, 147, 98]);
+    run.lives = _arcade?.loseLife("star-quest").lives ?? Math.max(0, run.lives - 1); updateHud(); notes([220, 147, 98]);
     if (run.lives <= 0) { lose(); return; }
     player.invuln = 1.5; player.vy = -250; player.grounded = false; player.jumping = false;
   }
@@ -551,7 +557,7 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
     if (player.x >= run.goal - 6) {
       levelDone(); return;
     }
-    if (player.y > height + 40) { run.lives--; updateHud(); notes([220, 147, 98]); if (run.lives <= 0) { lose(); return; } respawn(); }
+    if (player.y > height + 40) { run.lives = _arcade?.loseLife("star-quest").lives ?? Math.max(0, run.lives - 1); updateHud(); notes([220, 147, 98]); if (run.lives <= 0) { lose(); return; } respawn(); }
     if ((player.dash > 0 || (run.fx.boots > 0 && Math.abs(player.vx) > 100)) && Math.floor(run.time * 30) !== Math.floor((run.time - dt) * 30) && !reduced.matches)
       particles.push({ x: player.x - player.face * 8, y: player.y - 4 - Math.random() * 14, vx: -player.face * 20, vy: 0, life: .22, color: "#9ae8ff" });
     for (const dot of particles) { dot.x += dot.vx * dt; dot.y += dot.vy * dt; dot.vy += 100 * dt; dot.life -= dt; }

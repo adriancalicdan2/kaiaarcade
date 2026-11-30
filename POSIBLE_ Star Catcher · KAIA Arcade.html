@@ -148,7 +148,7 @@ canvas { touch-action: none; }
     ...Object.fromEntries(members.map(([id]) => [id, "characters/" + id + ".png"])),
   };
   const images = {};
-  const height = 276, GROUND = 248, MAX_LIVES = 5, dt = 1 / 120;
+  const height = 276, GROUND = 248, MAX_LIVES = 3, dt = 1 / 120;
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const rand = (a, b) => a + Math.random() * (b - a);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -162,9 +162,9 @@ canvas { touch-action: none; }
   const prefKey = "kaia-star-catcher-v1";
   const bonusLife = window.KAIA_BONUS_LIFE?.create({
     gameId: "star-catcher",
-    onReward() {
-      if (!run || mode !== "lost") return;
-      run.lives = 1; player.invuln = 1.5; setMode("running"); updateHud();
+    onReward(lifeStatus) {
+      if (!run || mode !== "lost") { start(); return; }
+      run.lives = lifeStatus.lives; player.invuln = 1.5; setMode("running"); updateHud();
       showNotice("KAIA bonus life! You are protected for a moment.", 2);
     },
   });
@@ -246,23 +246,28 @@ canvas { touch-action: none; }
       find("[data-detail]").textContent = next === "paused" ? "Ready to keep catching?"
         : "Score " + run.score + "  ·  ★ " + run.caught + " caught  ·  Best combo " + run.bestCombo + (run.newBest ? "" : "  ·  Best " + best);
       btn("primary").textContent = next === "paused" ? "Resume" : "Play again";
+      const outOfLives = next === "lost" && (_arcade?.getLifeStatus("star-catcher").lives ?? 0) === 0;
+      if (outOfLives) btn("primary").textContent = "Out of lives";
+      btn("primary").disabled = outOfLives;
       live.textContent = find("[data-heading]").textContent + " " + find("[data-detail]").textContent;
       btn("primary").focus({ preventScroll: true });
       if (next === "lost") bonusLife?.offer(find(".dialog-actions"));
     }
   }
 
-  function newRun() {
+  function newRun(startLives = 3) {
     items = []; particles = [];
     player = { x: width / 2, vx: 0, face: 1, catchT: 0, hurtT: 0, invuln: 0 };
-    run = { time: 0, score: 0, caught: 0, lives: 3 + 2, combo: 0, bestCombo: 0, boost: 0, spawnT: .7, lastX: width / 2, newBest: false };
+    run = { time: 0, score: 0, caught: 0, lives: startLives, combo: 0, bestCombo: 0, boost: 0, spawnT: .7, lastX: width / 2, newBest: false };
   }
   function start() {
     if (!tile) return;
     if (_arcade && !window.KAIA_ARCADE.getPlayer()) { _arcade.ensurePlayer(start); return; }
+    const lifeStatus = _arcade?.getLifeStatus("star-catcher");
+    if (lifeStatus && lifeStatus.lives <= 0) { bonusLife?.showBlocked(); return; }
     _arcade?.recordPlay();
     bonusLife?.reset();
-    prepareAudio(); newRun(); setMode("running"); updateHud(); showNotice("Catch the stars!", 1.6); notes([392, 523]);
+    prepareAudio(); newRun(lifeStatus?.lives ?? 3); setMode("running"); updateHud(); showNotice("Catch the stars!", 1.6); notes([392, 523]);
   }
   function choose(n) {
     if (mode !== "menu") return;
@@ -287,7 +292,7 @@ canvas { touch-action: none; }
     items.push(it);
   }
   function loseHeart(message) {
-    run.lives--; run.combo = 0; notes([220, 147, 98]); showNotice(message, 1.2);
+    run.lives = _arcade?.loseLife("star-catcher").lives ?? Math.max(0, run.lives - 1); run.combo = 0; notes([220, 147, 98]); showNotice(message, 1.2);
     if (run.lives <= 0) {
       run.newBest = run.score > 0 && (best === null || run.score > best);
       if (run.newBest) best = run.score;
@@ -325,7 +330,7 @@ canvas { touch-action: none; }
           burst(it.x, it.y); notes([523 + Math.min(run.combo, 14) * 40, 784 + Math.min(run.combo, 14) * 40], .04);
           if (run.combo > 0 && run.combo % 6 === 0) showNotice("Combo ×" + multiplier() + "!", 1);
         } else if (it.k === "spring") { run.boost = 7; burst(it.x, it.y, "#ff91b5"); notes([523, 784, 1047, 1319], .05); showNotice("Super catch! ×2 points", 1.6); }
-        else if (it.k === "heart") { run.lives = Math.min(MAX_LIVES, run.lives + 1); burst(it.x, it.y, "#ff91b5"); notes([660, 880, 1100], .05); showNotice("+1 heart!", 1.2); }
+        else if (it.k === "heart") { run.lives = _arcade?.grantLife("star-catcher", 1).lives ?? Math.min(MAX_LIVES, run.lives + 1); burst(it.x, it.y, "#ff91b5"); notes([660, 880, 1100], .05); showNotice("+1 heart!", 1.2); }
         else if (player.invuln <= 0) { player.invuln = 1.3; player.hurtT = .4; burst(it.x, it.y, "#c8643a", 10); loseHeart("Ouch! Brick!"); if (mode !== "running") return; }
         else it.got = false;
       } else if (it.y > GROUND && !it.got) {

@@ -97,6 +97,12 @@ h3 { margin: 0; font-size: clamp(22px, 2.1vw, 26px); line-height: 1.12; }
 .stat-label { display: block; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #6d637d; }
 .stat-value { display: block; margin-top: 2px; font-size: 14px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .stat-sub { display: block; margin-top: 1px; font-size: 10px; color: #5f5571; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.life-box { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; padding-top: 8px; border-top: 1px dashed #cbc2b8; }
+.life-hearts { color: #c2477a; font-size: 14px; letter-spacing: 1px; line-height: 1; }
+.life-hearts .empty { color: #d9cfc4; }
+.life-timer { font-size: 10px; font-weight: 700; color: #6d637d; font-variant-numeric: tabular-nums; }
+.life-timer.is-full { color: #2f7a4f; }
+.life-timer.is-empty { color: #a3244f; }
 .player-pill {
   display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 11px;
   border: 2px solid var(--ink); border-radius: 6px; background: #ffdf69; color: var(--ink);

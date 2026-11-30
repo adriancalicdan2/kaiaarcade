@@ -173,9 +173,9 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   const paddleHalf = () => paddleW / 2;
   const bonusLife = window.KAIA_BONUS_LIFE?.create({
     gameId: "brick-breaker",
-    onReward() {
-      if (!run || mode !== "lost") return;
-      run.lives = 1; resetBall(); setMode("running"); updateHud();
+    onReward(lifeStatus) {
+      if (!run || mode !== "lost") { start(); return; }
+      run.lives = lifeStatus.lives; resetBall(); setMode("running"); updateHud();
       showNotice("KAIA bonus life! Keep breaking bricks!", 2);
     },
   });
@@ -255,7 +255,9 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
     if (["paused","lost","clear","won"].includes(next)) {
       find("[data-heading]").textContent = {paused:"Paused",lost:"Great try!",clear:"Level clear!",won:"You did it!"}[next];
       find("[data-detail]").textContent = next === "paused" ? "Ready to keep breaking bricks?" : `${run.broken} bricks · Score ${run.score} · Best ${best}`;
-      btn("primary").textContent = {paused:"Resume",lost:"Play again",clear:"Next level",won:"Play again"}[next];
+      const outOfLives = next === "lost" && (_arcade?.getLifeStatus("brick-breaker").lives ?? 0) === 0;
+      btn("primary").textContent = outOfLives ? "Out of lives" : {paused:"Resume",lost:"Play again",clear:"Next level",won:"Play again"}[next];
+      btn("primary").disabled = outOfLives;
       live.textContent = find("[data-heading]").textContent + " " + find("[data-detail]").textContent;
       btn("primary").focus({preventScroll:true});
       if (next === "lost") bonusLife?.offer(find(".dialog-actions"));
@@ -283,7 +285,7 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
     layoutBricks();player={x:width/2,vx:0,face:1};particles=[];resetBall();setMode("running");updateHud();showNotice("Level "+run.level+" · Get ready!",1.5);notes([392,523]);
     find('[data-hold="left"]').focus({preventScroll:true});
   }
-  function start(){if(!tile)return;if(_arcade&&!window.KAIA_ARCADE.getPlayer()){_arcade.ensurePlayer(start);return;}_arcade?.recordPlay();bonusLife?.reset();prepareAudio();run={score:0,broken:0,lives:3,time:0,level:1,cheer:0};newLevel();}
+  function start(){if(!tile)return;if(_arcade&&!window.KAIA_ARCADE.getPlayer()){_arcade.ensurePlayer(start);return;}const lifeStatus=_arcade?.getLifeStatus("brick-breaker");if(lifeStatus&&lifeStatus.lives<=0){bonusLife?.showBlocked();return;}_arcade?.recordPlay();bonusLife?.reset();prepareAudio();run={score:0,broken:0,lives:lifeStatus?.lives??3,time:0,level:1,cheer:0};newLevel();}
   function resume(){prepareAudio();setMode("running");find('[data-hold="left"]').focus({preventScroll:true});}
   function burst(x,y,color){if(reduced.matches)return;for(let i=0;i<10;i++){const a=i*Math.PI/5;particles.push({x,y,vx:Math.cos(a)*55,vy:Math.sin(a)*55-12,life:.38,color});}}
   function launchBall(){if(!ball||ball.ready<=0)return;ball.ready=0;const speed=145+(run.level-1)*17;ball.vx=speed*.40*(Math.random()<.5?-1:1);ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);notes([523,659]);}
@@ -313,7 +315,7 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
         scoreBrick(b);break;
       }
       if(!bricks.some(b=>b.alive)){run.score+=100;best=Math.max(best,run.score);savePrefs();_arcade?.recordScore(run.score);updateHud();notes([523,659,784,1047],.1);setMode(run.level===5?"won":"clear");return;}
-      if(ball.y-radius>height){run.lives--;notes([220,147],.12);if(run.lives<=0){updateHud();setMode("lost");return;}resetBall();showNotice("Try again!",1.4);}
+      if(ball.y-radius>height){run.lives=_arcade?.loseLife("brick-breaker").lives??Math.max(0,run.lives-1);notes([220,147],.12);if(run.lives<=0){updateHud();setMode("lost");return;}resetBall();showNotice("Try again!",1.4);}
     }
     for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=100*dt;p.life-=dt;}particles=particles.filter(p=>p.life>0);updateHud();
   }

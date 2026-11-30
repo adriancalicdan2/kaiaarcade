@@ -6,6 +6,8 @@
   let _liveFetching = false;
   let _liveStatus = "checking";
   let _syncTimer = null;
+  const MAX_LIVES_PER_GAME = 3;
+  const LIFE_REGEN_MS = 10 * 60 * 1000;
 
   const GAMES = [
     {
@@ -185,6 +187,7 @@
       currentPlayer: cleanName(raw.currentPlayer),
       players: raw.players && typeof raw.players === "object" ? { ...raw.players } : {},
       games: raw.games && typeof raw.games === "object" ? { ...raw.games } : {},
+      lifeBanks: raw.lifeBanks && typeof raw.lifeBanks === "object" ? { ...raw.lifeBanks } : {},
     };
     let changed = !raw.deviceId;
     for (const game of GAMES) {
@@ -228,6 +231,87 @@
     if (type === "meters") return Math.round(value) + " m";
     if (type === "stars") return "★ " + Math.round(value);
     return Math.round(value) + " pts";
+  }
+
+  function lifeOwnerKey(state) {
+    const player = cleanName(state.currentPlayer);
+    return player ? "player:" + player.toLowerCase() : "device:" + state.deviceId;
+  }
+
+  function ensureLifeEntry(state, gameId) {
+    const owner = lifeOwnerKey(state);
+    if (!state.lifeBanks[owner] || typeof state.lifeBanks[owner] !== "object") state.lifeBanks[owner] = {};
+    const bank = state.lifeBanks[owner];
+    if (!bank[gameId] || typeof bank[gameId] !== "object") {
+      bank[gameId] = { lives: MAX_LIVES_PER_GAME, updatedAt: Date.now() };
+    }
+    const entry = bank[gameId];
+    if (!Number.isInteger(entry.lives)) entry.lives = MAX_LIVES_PER_GAME;
+    entry.lives = Math.max(0, Math.min(MAX_LIVES_PER_GAME, entry.lives));
+    if (!Number.isFinite(entry.updatedAt)) entry.updatedAt = Date.now();
+    return entry;
+  }
+
+  function regenerateLives(entry, now = Date.now()) {
+    if (entry.lives >= MAX_LIVES_PER_GAME) return false;
+    const restored = Math.floor(Math.max(0, now - entry.updatedAt) / LIFE_REGEN_MS);
+    if (!restored) return false;
+    entry.lives = Math.min(MAX_LIVES_PER_GAME, entry.lives + restored);
+    entry.updatedAt += restored * LIFE_REGEN_MS;
+    return true;
+  }
+
+  function lifeStatus(entry, now = Date.now()) {
+    const remaining = Math.max(0, Math.min(LIFE_REGEN_MS, LIFE_REGEN_MS - (now - entry.updatedAt)));
+    return {
+      lives: entry.lives,
+      maxLives: MAX_LIVES_PER_GAME,
+      nextLifeInMs: entry.lives >= MAX_LIVES_PER_GAME ? 0 : remaining,
+    };
+  }
+
+  function dispatchLifeChange(gameId, status) {
+    window.dispatchEvent(new CustomEvent("kaia:lives-change", { detail: { gameId, ...status } }));
+  }
+
+  function getLifeStatus(gameId) {
+    if (!GAME_MAP[gameId]) return { lives: 0, maxLives: MAX_LIVES_PER_GAME, nextLifeInMs: 0 };
+    const state = getState();
+    const entry = ensureLifeEntry(state, gameId);
+    const changed = regenerateLives(entry);
+    if (changed) writeRaw(state);
+    return lifeStatus(entry);
+  }
+
+  function loseLife(gameId) {
+    if (!GAME_MAP[gameId]) return getLifeStatus(gameId);
+    const state = getState();
+    const entry = ensureLifeEntry(state, gameId);
+    regenerateLives(entry);
+    if (entry.lives > 0) {
+      const wasFull = entry.lives >= MAX_LIVES_PER_GAME;
+      entry.lives -= 1;
+      // Start the 10-minute countdown only when dropping below full. Losing
+      // another life while one is already regenerating must not reset it.
+      if (wasFull) entry.updatedAt = Date.now();
+    }
+    writeRaw(state);
+    const status = lifeStatus(entry);
+    dispatchLifeChange(gameId, status);
+    return status;
+  }
+
+  function grantLife(gameId, amount = 1) {
+    if (!GAME_MAP[gameId]) return getLifeStatus(gameId);
+    const state = getState();
+    const entry = ensureLifeEntry(state, gameId);
+    regenerateLives(entry);
+    entry.lives = Math.min(MAX_LIVES_PER_GAME, entry.lives + Math.max(0, Math.floor(amount)));
+    if (entry.lives >= MAX_LIVES_PER_GAME) entry.updatedAt = Date.now();
+    writeRaw(state);
+    const status = lifeStatus(entry);
+    dispatchLifeChange(gameId, status);
+    return status;
   }
 
   function getPlayer() {
@@ -626,6 +710,21 @@
       recordScore(score) {
         return recordScore(gameId, score);
       },
+      getLifeStatus() {
+        return getLifeStatus(gameId);
+      },
+      loseLife() {
+        return loseLife(gameId);
+      },
+      grantLife(amount = 1) {
+        return grantLife(gameId, amount);
+      },
+      get maxLives() {
+        return MAX_LIVES_PER_GAME;
+      },
+      get lifeRegenMs() {
+        return LIFE_REGEN_MS;
+      },
     };
   }
 
@@ -724,6 +823,11 @@
     formatScore,
     getGameSummary,
     getTotals,
+    getLifeStatus,
+    loseLife,
+    grantLife,
+    MAX_LIVES_PER_GAME,
+    LIFE_REGEN_MS,
     initGame,
     syncToServer,
     fetchLiveStats,

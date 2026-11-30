@@ -177,9 +177,9 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   const prefKey = "kaia-star-hop-v1";
   const bonusLife = window.KAIA_BONUS_LIFE?.create({
     gameId: "star-hop",
-    onReward() {
-      if (!run || mode !== "lost") return;
-      run.lives = 1; placeAt(run.checkpoint); setMode("running"); updateHud();
+    onReward(lifeStatus) {
+      if (!run || mode !== "lost") { start(); return; }
+      run.lives = lifeStatus.lives; placeAt(run.checkpoint); setMode("running"); updateHud();
       showNotice("KAIA bonus life! Back at your checkpoint.", 2);
     },
   });
@@ -268,6 +268,9 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
         : next === "lost" ? "You collected " + run.taken.size + " of 8 stars."
         : "8 / 8 stars  ·  " + formatTime(run.time) + "  ·  Best " + formatTime(best ?? run.time);
       btn("primary").textContent = next === "paused" ? "Resume" : "Play again";
+      const outOfLives = next === "lost" && (_arcade?.getLifeStatus("star-hop").lives ?? 0) === 0;
+      if (outOfLives) btn("primary").textContent = "Out of lives";
+      btn("primary").disabled = outOfLives;
       live.textContent = headings[next] + " " + find("[data-detail]").textContent;
       btn("primary").focus({ preventScroll: true });
       if (next === "lost") bonusLife?.offer(find(".dialog-actions"));
@@ -282,10 +285,12 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   function start() {
     if (!tile) return;
     if (_arcade && !window.KAIA_ARCADE.getPlayer()) { _arcade.ensurePlayer(start); return; }
+    const lifeStatus = _arcade?.getLifeStatus("star-hop");
+    if (lifeStatus && lifeStatus.lives <= 0) { bonusLife?.showBlocked(); return; }
     _arcade?.recordPlay();
     bonusLife?.reset();
     prepareAudio();
-    run = { lives: 3, time: 0, taken: new Set(), checkpoint: 0, warned: false };
+    run = { lives: lifeStatus?.lives ?? 3, time: 0, taken: new Set(), checkpoint: 0, warned: false };
     particles = [];
     placeAt(0);
     setMode("running");
@@ -341,7 +346,7 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
       }
     }
     if (player.y > height + 32) {
-      run.lives--;
+      run.lives = _arcade?.loseLife("star-hop").lives ?? Math.max(0, run.lives - 1);
       updateHud(); notes([220, 147, 98]);
       if (!run.lives) { setMode("lost"); return; }
       placeAt(run.checkpoint);
