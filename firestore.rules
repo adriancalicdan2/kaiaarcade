@@ -1,8 +1,40 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Player Accounts: username, optional password hash, direct game saves, & global leaderboard stats
+    function signedIn() {
+      return request.auth != null;
+    }
+    function roomHost(roomId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/undercover-rooms/$(roomId)).data.hostId == request.auth.uid;
+    }
+
+    // Existing app rules (unchanged)
+    match /global-chat/{messageId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /undercover-rooms/{roomId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.hostId == request.auth.uid;
+      allow update: if signedIn();
+      allow delete: if roomHost(roomId);
+      match /players/{playerId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && playerId == request.auth.uid;
+        allow update: if signedIn() && (playerId == request.auth.uid || roomHost(roomId));
+        allow delete: if signedIn() && (playerId == request.auth.uid || roomHost(roomId));
+      }
+      match /voice-signals/{signalId} {
+        allow read: if signedIn() && request.auth.uid == resource.data.to;
+        allow create: if signedIn() && request.resource.data.from == request.auth.uid;
+        allow update: if false;
+        allow delete: if signedIn() && resource.data.from == request.auth.uid;
+      }
+    }
+
+    // KAIA Arcade — Direct Firebase Accounts (username, password hash, plays, high scores, lives & game saves)
     match /accounts/{usernameKey} {
       allow read: if true;
       allow create, update: if usernameKey.matches('^[a-z0-9_-]{2,24}$')
