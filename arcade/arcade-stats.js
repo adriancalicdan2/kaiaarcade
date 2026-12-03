@@ -569,7 +569,7 @@
           <div>
             <label class="kaia-field-label" for="kaia-u-input">Username / Player Name</label>
             <input id="kaia-u-input" class="kaia-name-input" type="text" minlength="2" maxlength="24"
-                   placeholder="e.g. Adrian, Charlotte, Sophia" required autocomplete="username">
+                   placeholder="e.g. Angela, Charlotte, Sophia" required autocomplete="username">
           </div>
           <div class="kaia-name-actions">
             ${canCancel ? '<button type="button" class="kaia-name-cancel" data-close>Cancel</button>' : ""}
