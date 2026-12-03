@@ -29,7 +29,7 @@
   const GAMES = [
     {
       id: "star-quest",
-      title: "POSIBLE? Star Quest",
+      title: "Star Quest",
       file: "POSIBLE_ Star Quest · KAIA Arcade.html",
       cover: "arcade/art/quest.png",
       genre: "8-Stage Adventure",
@@ -39,7 +39,7 @@
     },
     {
       id: "sky-runner",
-      title: "POSIBLE? Sky Runner",
+      title: "Sky Runner",
       file: "POSIBLE_ Sky Runner · KAIA Arcade.html",
       cover: "arcade/art/runner.png",
       genre: "Endless Runner",
@@ -49,7 +49,7 @@
     },
     {
       id: "star-catcher",
-      title: "POSIBLE? Star Catcher",
+      title: "Star Catcher",
       file: "POSIBLE_ Star Catcher · KAIA Arcade.html",
       cover: "arcade/art/catcher.png",
       genre: "Catch & Combo",
@@ -59,7 +59,7 @@
     },
     {
       id: "sky-hop",
-      title: "POSIBLE? Sky Hop",
+      title: "Sky Hop",
       file: "POSIBLE_ Sky Hop · KAIA Arcade.html",
       cover: "arcade/art/sky-hop.png",
       genre: "Vertical Climber",
@@ -69,7 +69,7 @@
     },
     {
       id: "star-glide",
-      title: "POSIBLE? Star Glide",
+      title: "Star Glide",
       file: "POSIBLE_ Star Glide · KAIA Arcade.html",
       cover: "arcade/art/glide.png",
       genre: "Flappy Glide",
@@ -79,7 +79,7 @@
     },
     {
       id: "star-hop",
-      title: "POSIBLE? Star Hop",
+      title: "Star Hop",
       file: "POSIBLE Star Hop.html",
       cover: "arcade/art/star-hop.png",
       genre: "Speedrun Course",
@@ -89,7 +89,7 @@
     },
     {
       id: "brick-breaker",
-      title: "POSIBLE? Brick Breaker",
+      title: "Brick Breaker",
       file: "POSIBLE Brick Breaker - English.html",
       cover: "arcade/art/brick-breaker.png",
       genre: "Paddle Arcade",
@@ -99,7 +99,7 @@
     },
     {
       id: "brick-stack",
-      title: "POSIBLE? Brick Stack",
+      title: "Brick Stack",
       file: "POSIBLE Brick Stack - English.html",
       cover: "arcade/art/brick-stack.png",
       genre: "Block Puzzle",
@@ -109,7 +109,7 @@
     },
     {
       id: "star-maze",
-      title: "POSIBLE? Star Maze",
+      title: "Star Maze",
       file: "POSIBLE Star Maze - English.html",
       cover: "arcade/art/star-maze.png",
       genre: "Maze Chase",
@@ -119,7 +119,7 @@
     },
     {
       id: "star-pop",
-      title: "POSIBLE? Star Pop",
+      title: "Star Pop",
       file: "POSIBLE Star Pop - English.html",
       cover: "arcade/art/star-pop.png",
       genre: "Bubble Shooter",
@@ -129,7 +129,7 @@
     },
     {
       id: "wall-hopper",
-      title: "POSIBLE? Wall Hopper",
+      title: "Wall Hopper",
       file: "POSIBLE Wall Hopper - English.html",
       cover: "arcade/art/wall-hopper.png",
       genre: "Wall Jumper",
@@ -150,7 +150,7 @@
     },
     {
       id: "imposible",
-      title: "POSIBLE? — IMPOSIBLE?!",
+      title: "IMPOSIBLE?!",
       file: "arcade/imposible/index.html",
       cover: "arcade/art/imposible.png",
       genre: "Troll Platformer",
