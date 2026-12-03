@@ -97,7 +97,16 @@ export function normalizeSave(raw) {
   };
 }
 
+function isBrowserDefaultStorage(storage) {
+  return typeof window !== "undefined" && (!storage || storage === globalThis.localStorage);
+}
+
 export function loadSave(storage = globalThis.localStorage) {
+  if (isBrowserDefaultStorage(storage)) {
+    const cloudRaw = globalThis.KAIA_CLOUD?.getGameSave?.("imposible");
+    if (!cloudRaw || typeof cloudRaw !== "object") return { save: createInitialSave(), recovered: false };
+    return { save: normalizeSave(cloudRaw), recovered: false };
+  }
   if (!storage) return { save: createInitialSave(), recovered: false };
   let rawText = null;
   try {
@@ -118,13 +127,13 @@ export function loadSave(storage = globalThis.localStorage) {
 }
 
 export function persistSave(save, storage = globalThis.localStorage) {
+  const normalized = normalizeSave({ ...save, updatedAt: new Date().toISOString() });
+  if (isBrowserDefaultStorage(storage)) {
+    return Boolean(globalThis.KAIA_CLOUD?.saveGameData?.("imposible", normalized));
+  }
   if (!storage) return false;
   try {
-    const normalized = normalizeSave({ ...save, updatedAt: new Date().toISOString() });
     storage.setItem(SAVE_KEY, JSON.stringify(normalized));
-    if (storage === globalThis.localStorage && globalThis.KAIA_CLOUD?.scheduleCloudSavePush) {
-      globalThis.KAIA_CLOUD.scheduleCloudSavePush();
-    }
     return true;
   } catch {
     return false;

@@ -350,8 +350,21 @@ function clampNumber(value, min, max, fallback) {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
+function isBrowserDefaultStorage(storage) {
+  return typeof window !== "undefined" && (!storage || storage === globalThis.localStorage);
+}
+
 export function loadSave(storage = globalThis.localStorage, now = new Date().toISOString()) {
   const initial = createInitialState(now);
+  if (isBrowserDefaultStorage(storage)) {
+    const cloudRaw = globalThis.KAIA_CLOUD?.getGameSave?.("islandAdventure");
+    if (!cloudRaw || typeof cloudRaw !== "object") return { state: initial, warning: "" };
+    try {
+      return { state: normalizeSave(cloudRaw, now), warning: "" };
+    } catch {
+      return { state: initial, warning: "" };
+    }
+  }
   if (!storage) return { state: initial, warning: "Local storage is unavailable; progress will not persist." };
   let raw;
   try {
@@ -376,12 +389,13 @@ export function loadSave(storage = globalThis.localStorage, now = new Date().toI
 }
 
 export function saveState(state, storage = globalThis.localStorage, now = new Date().toISOString()) {
-  if (!storage) throw new Error("Local storage is unavailable.");
   const normalized = normalizeSave({ ...state, lastSavedAt: now }, now);
-  storage.setItem(SAVE_KEY, JSON.stringify(normalized));
-  if (storage === globalThis.localStorage && globalThis.KAIA_CLOUD?.scheduleCloudSavePush) {
-    globalThis.KAIA_CLOUD.scheduleCloudSavePush();
+  if (isBrowserDefaultStorage(storage)) {
+    globalThis.KAIA_CLOUD?.saveGameData?.("islandAdventure", normalized);
+    return normalized;
   }
+  if (!storage) throw new Error("Local storage is unavailable.");
+  storage.setItem(SAVE_KEY, JSON.stringify(normalized));
   return normalized;
 }
 

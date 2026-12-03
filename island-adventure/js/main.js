@@ -3475,20 +3475,26 @@ function init() {
   attachTouchControls();
   window.addEventListener("kaia:cloud-save-loaded", () => {
     const fresh = loadSave();
-    if (fresh?.state && fresh.state.character) {
+    if (fresh?.state) {
       state = fresh.state;
       state.position = nearestSafePosition(state.position, PLAYER_RADIUS);
       companionPos = { ...state.position };
       refreshProgression();
       renderHud();
-      showToast("☁️ Cloud save synced!", 3000);
+      if (state.character) {
+        if (panel.open && activeView === "character-picker") closePanel();
+        mode = "world";
+        showToast("☁️ Firebase save loaded!", 2600);
+      }
     }
   });
   iaArcadeHandle = window.KAIA_ARCADE?.initGame ? window.KAIA_ARCADE.initGame("island-adventure") : null;
-  iaArcadeHandle?.recordPlay?.();
-  if (totalDiscovered(state) > 0) iaArcadeHandle?.recordScore?.(totalDiscovered(state));
+  if (window.KAIA_ARCADE?.getPlayer?.()) {
+    iaArcadeHandle?.recordPlay?.();
+    if (totalDiscovered(state) > 0) iaArcadeHandle?.recordScore?.(totalDiscovered(state));
+  }
   window.setInterval(() => {
-    if (mode === "world" && !document.hidden) {
+    if (mode === "world" && !document.hidden && window.KAIA_ARCADE?.getPlayer?.()) {
       persist();
       if (totalDiscovered(state) > 0) iaArcadeHandle?.recordScore?.(totalDiscovered(state));
     }
@@ -3498,11 +3504,34 @@ function init() {
     updateSceneLabel();
     renderHud();
     render(performance.now(), 0);
-    if (!state.character) characterPicker(true);
-    else {
+    const startAfterAuth = () => {
+      iaArcadeHandle?.recordPlay?.();
+      if (!state.character) characterPicker(true);
+      else {
+        mode = "world";
+        canvas.focus({ preventScroll: true });
+      }
+    };
+    if (iaArcadeHandle && !window.KAIA_ARCADE?.getPlayer?.()) {
+      iaArcadeHandle.ensurePlayer(() => {
+        const fresh = loadSave();
+        if (fresh?.state) {
+          state = fresh.state;
+          state.position = nearestSafePosition(state.position, PLAYER_RADIUS);
+          companionPos = { ...state.position };
+          refreshProgression();
+          renderHud();
+        }
+        startAfterAuth();
+      });
+    } else if (!state.character) {
+      // Wait briefly in case Firebase session restore finishes with an existing character
+      setTimeout(() => {
+        if (!state.character && !panel.open) characterPicker(true);
+      }, 600);
+    } else {
       mode = "world";
       canvas.focus({ preventScroll: true });
-      if (loadedSave.warning) present("Save recovery", "The old save remains preserved when possible.", `<div class="notice warn">${escapeHtml(loadedSave.warning)}</div><p class="dialog-copy">A new local save is ready. You can import a JSON backup from the menu if you have one.</p>`);
     }
     startLoop();
   });

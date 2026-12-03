@@ -74,22 +74,6 @@
     </section>
   </main>
 
-  <div class="name-modal" id="name-modal" hidden>
-    <div class="name-dialog" role="dialog" aria-modal="true" aria-labelledby="name-dialog-title">
-      <h2 id="name-dialog-title">Player / Device Name</h2>
-      <p>Name this player or device so every game tracks your high score and play count.</p>
-      <span class="device-tag" id="modal-device-id">Device ID: —</span>
-      <form class="name-form" id="name-form">
-        <input class="name-input" id="name-input" type="text" maxlength="24" placeholder="e.g. Sophia or MacBook-1" required autocomplete="nickname">
-        <div class="name-chips" id="name-chips"></div>
-        <div class="name-actions">
-          <button type="button" class="name-cancel" id="name-cancel">Cancel</button>
-          <button type="submit" class="name-save">Save Name</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <!-- Global Top 10 Leaderboard Modal -->
   <div class="name-modal" id="lb-modal" hidden>
     <div class="name-dialog cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="lb-dialog-title">
@@ -99,43 +83,6 @@
       <ul class="lb-list" id="lb-list"></ul>
       <div class="name-actions" style="margin-top:12px">
         <button type="button" class="name-save" id="lb-close">Close</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Firebase Cloud Save & Account Modal -->
-  <div class="name-modal" id="cloud-modal" hidden>
-    <div class="name-dialog cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="cloud-dialog-title">
-      <h2 id="cloud-dialog-title">☁️ Firebase Cloud Sync</h2>
-      <p>Sync your <strong>POSIBLE? — IMPOSIBLE?!</strong> levels and <strong>KAIA Island Adventure</strong> progress across phone &amp; PC.</p>
-      <div class="cloud-status-row">
-        <span id="cloud-conn-label">Connecting to Firebase…</span>
-        <span id="cloud-acct-label">Local Only</span>
-      </div>
-
-      <div class="cloud-section">
-        <h3>Option 1: Google Sign-In</h3>
-        <p>1-tap cloud sync linked to your Google account.</p>
-        <div class="bar-actions">
-          <button type="button" class="name-save" id="cloud-google-btn">Sign in with Google</button>
-          <button type="button" class="name-cancel" id="cloud-signout-btn" hidden>Sign Out</button>
-          <button type="button" class="bar-btn bar-btn-cloud" id="cloud-sync-now-btn" hidden>☁️ Sync Now</button>
-        </div>
-      </div>
-
-      <div class="cloud-section">
-        <h3>Option 2: Quick Sync Passcode (No Login Needed)</h3>
-        <p>Type the same secret code (4+ letters/numbers) on both your phone and PC to merge &amp; sync saves.</p>
-        <form id="cloud-code-form" class="cloud-inline">
-          <input class="name-input" id="cloud-code-input" type="text" maxlength="24" placeholder="e.g. CHARLOTTE2026" autocomplete="off">
-          <button type="submit" class="name-save">Sync Code</button>
-        </form>
-      </div>
-
-      <div class="cloud-feedback" id="cloud-feedback" aria-live="polite"></div>
-
-      <div class="name-actions" style="margin-top:10px">
-        <button type="button" class="name-cancel" id="cloud-close">Close</button>
       </div>
     </div>
   </div>
@@ -167,65 +114,10 @@
     const lbList = document.getElementById("lb-list");
     const lbClose = document.getElementById("lb-close");
 
-    const cloudModal = document.getElementById("cloud-modal");
-    const cloudConnLabel = document.getElementById("cloud-conn-label");
-    const cloudAcctLabel = document.getElementById("cloud-acct-label");
-    const cloudGoogleBtn = document.getElementById("cloud-google-btn");
-    const cloudSignoutBtn = document.getElementById("cloud-signout-btn");
-    const cloudSyncNowBtn = document.getElementById("cloud-sync-now-btn");
-    const cloudCodeForm = document.getElementById("cloud-code-form");
-    const cloudCodeInput = document.getElementById("cloud-code-input");
-    const cloudFeedback = document.getElementById("cloud-feedback");
-    const cloudClose = document.getElementById("cloud-close");
-
-    const modal = document.getElementById("name-modal");
-    const modalDevice = document.getElementById("modal-device-id");
-    const nameForm = document.getElementById("name-form");
-    const nameInput = document.getElementById("name-input");
-    const chipsEl = document.getElementById("name-chips");
-    const cancelBtn = document.getElementById("name-cancel");
-
-    let pendingHref = null;
-
     function esc(text) {
       const div = document.createElement("div");
       div.textContent = String(text ?? "");
       return div.innerHTML;
-    }
-
-    function openNameModal(allowCancel, nextHref = null) {
-      pendingHref = nextHref;
-      const current = api.getPlayer();
-      modalDevice.textContent = "Device ID: " + api.getDeviceId();
-      nameInput.value = current || "";
-      cancelBtn.hidden = !allowCancel;
-
-      chipsEl.innerHTML = "";
-      const players = api.getPlayers();
-      for (const p of players.slice(0, 8)) {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "name-chip" + (p.name === current ? " active" : "");
-        chip.textContent = p.name;
-        chip.addEventListener("click", () => {
-          api.setPlayer(p.name);
-          closeAndContinue();
-        });
-        chipsEl.appendChild(chip);
-      }
-
-      modal.hidden = false;
-      setTimeout(() => { nameInput.focus(); nameInput.select(); }, 20);
-    }
-
-    function closeAndContinue() {
-      modal.hidden = true;
-      render();
-      if (pendingHref) {
-        const target = pendingHref;
-        pendingHref = null;
-        window.location.href = target;
-      }
     }
 
     function renderGameCard(g) {
@@ -271,45 +163,44 @@
     function render() {
       const totals = api.getTotals();
       const player = totals.currentPlayer;
+      const cloudStatus = window.KAIA_CLOUD?.getStatus?.();
+      const hasPw = Boolean(cloudStatus?.hasPassword);
       const featuredGames = api.GAMES.filter((g) => g.category === "featured");
       const arcadeGames = api.GAMES.filter((g) => g.category !== "featured");
 
       featuredCountEl.textContent = String(featuredGames.length).padStart(2, "0");
       countEl.textContent = String(arcadeGames.length).padStart(2, "0");
-      topLabel.textContent = player ? "👤 " + player : "👤 Set Name";
+      topLabel.textContent = player ? ((hasPw ? "🔒 " : "👤 ") + player) : "👤 Sign In";
       topBtn.classList.toggle("needs-name", !player);
-      barName.textContent = player || "Unnamed device";
-      barDevice.textContent = "Device: " + totals.deviceId;
-      const devTxt = totals.totalDevices + (totals.totalDevices === 1 ? " device" : " devices");
+      barName.textContent = player || "Sign in required";
+      barDevice.textContent = player
+        ? (hasPw ? "🔒 Password protected · Firebase" : "🔓 No password yet · Firebase")
+        : "Firebase Account";
       const plyTxt = totals.totalPlayers + (totals.totalPlayers === 1 ? " player" : " players");
       const plaTxt = totals.totalPlays + (totals.totalPlays === 1 ? " play" : " plays");
-      barTotals.innerHTML = `<strong>${esc(devTxt)}</strong> · <strong>${esc(plyTxt)}</strong> · <span>${esc(plaTxt)}</span>`;
-      barBtn.textContent = player ? "Switch / Rename" : "Set Name";
+      barTotals.innerHTML = `<strong>${esc(plyTxt)}</strong> · <span>${esc(plaTxt)}</span>`;
+      barBtn.textContent = player ? "Account / Switch" : "Sign In";
 
-      const live = api.getLiveStats?.();
-      const cloudStatus = window.KAIA_CLOUD?.getStatus?.();
       if (barLive) {
         if (cloudStatus?.connected) {
           barLive.classList.remove("is-offline", "is-checking");
           barLive.innerHTML = '<span class="live-dot"></span> LIVE · FIREBASE';
-        } else if (totals.isLive) {
-          barLive.classList.remove("is-offline", "is-checking");
-          barLive.innerHTML = '<span class="live-dot"></span> LIVE';
-        } else {
+        } else if (cloudStatus?.error) {
           barLive.classList.add("is-offline");
-          barLive.innerHTML = '<span class="live-dot"></span> LOCAL';
+          barLive.innerHTML = '<span class="live-dot"></span> FIREBASE OFFLINE';
+        } else {
+          barLive.classList.remove("is-offline");
+          barLive.innerHTML = '<span class="live-dot"></span> CONNECTING…';
         }
       }
       if (barCloudBtn) {
-        const synced = Boolean(cloudStatus?.cloudSaveEnabled);
-        barCloudBtn.classList.toggle("is-synced", synced);
-        barCloudBtn.textContent = synced ? "☁️ Synced" : "☁️ Cloud Sync";
+        barCloudBtn.classList.toggle("is-synced", Boolean(player && hasPw));
+        barCloudBtn.textContent = !player ? "🔑 Sign In" : (hasPw ? "🔒 Password Set" : "🔐 Add Password");
       }
 
       featuredGrid.innerHTML = featuredGames.map(renderGameCard).join("");
       grid.innerHTML = arcadeGames.map(renderGameCard).join("");
       if (!lbModal.hidden) renderLeaderboard();
-      if (!cloudModal.hidden) renderCloudModal();
     }
 
     function renderLeaderboard() {
@@ -333,60 +224,20 @@
       `).join("");
     }
 
-    function renderCloudModal() {
-      const st = window.KAIA_CLOUD?.getStatus?.();
-      if (!st) {
-        cloudConnLabel.textContent = "⏳ Loading Firebase…";
-        cloudAcctLabel.textContent = "Local Only";
-        return;
-      }
-      cloudConnLabel.textContent = st.connected
-        ? `🟢 Firebase Connected (${st.projectId})`
-        : st.error
-          ? `🟡 Firebase: ${st.error}`
-          : `🟡 Connecting (${st.projectId})…`;
-      cloudAcctLabel.textContent = st.cloudSaveEnabled ? st.displayName : "Local Only";
-      cloudGoogleBtn.hidden = st.isGoogle;
-      cloudSignoutBtn.hidden = !st.cloudSaveEnabled;
-      cloudSyncNowBtn.hidden = !st.cloudSaveEnabled;
-      if (st.syncCode && !cloudCodeInput.value) cloudCodeInput.value = st.syncCode;
-    }
-
-    function setCloudMessage(msg, isErr = false) {
-      cloudFeedback.textContent = msg;
-      cloudFeedback.classList.toggle("is-err", Boolean(isErr));
-    }
-
-    topBtn.addEventListener("click", () => openNameModal(true));
-    barBtn.addEventListener("click", () => openNameModal(true));
-
-    cancelBtn.addEventListener("click", () => {
-      pendingHref = null;
-      modal.hidden = true;
-    });
-
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal && !cancelBtn.hidden) {
-        pendingHref = null;
-        modal.hidden = true;
-      }
-    });
-
-    nameForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (!api.setPlayer(nameInput.value)) {
-        nameInput.focus();
-        return;
-      }
-      closeAndContinue();
-    });
+    topBtn.addEventListener("click", () => api.openAccountModal(Boolean(api.getPlayer()), render));
+    barBtn.addEventListener("click", () => api.openAccountModal(Boolean(api.getPlayer()), render));
+    barCloudBtn.addEventListener("click", () => api.openAccountModal(Boolean(api.getPlayer()), render));
 
     function onCardClick(e) {
       const card = e.target.closest("[data-game-href]");
       if (!card) return;
       if (!api.getPlayer()) {
         e.preventDefault();
-        openNameModal(true, card.getAttribute("href"));
+        const target = card.getAttribute("href");
+        api.openAccountModal(false, () => {
+          render();
+          if (target) window.location.href = target;
+        });
       }
     }
 
@@ -401,62 +252,8 @@
     lbClose.addEventListener("click", () => { lbModal.hidden = true; });
     lbModal.addEventListener("click", (e) => { if (e.target === lbModal) lbModal.hidden = true; });
 
-    barCloudBtn.addEventListener("click", () => {
-      setCloudMessage("");
-      renderCloudModal();
-      cloudModal.hidden = false;
-    });
-    cloudClose.addEventListener("click", () => { cloudModal.hidden = true; });
-    cloudModal.addEventListener("click", (e) => { if (e.target === cloudModal) cloudModal.hidden = true; });
-
-    cloudGoogleBtn.addEventListener("click", async () => {
-      if (!window.KAIA_CLOUD) return;
-      setCloudMessage("Opening Google Sign-In…");
-      const res = await window.KAIA_CLOUD.signInWithGoogle();
-      if (res.ok) {
-        setCloudMessage("✓ Signed in & synced with Firebase!");
-        render();
-      } else {
-        setCloudMessage(`Could not sign in (${res.error}). Enable Google provider in Firebase Auth or use a Sync Passcode below.`, true);
-      }
-    });
-
-    cloudCodeForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!window.KAIA_CLOUD) return;
-      setCloudMessage("Syncing saves with Firebase…");
-      const res = await window.KAIA_CLOUD.connectSyncCode(cloudCodeInput.value);
-      if (res.ok) {
-        setCloudMessage("✓ Cloud saves merged & synced! Use the same code on your other device.");
-        render();
-      } else {
-        setCloudMessage(`Sync error: ${res.error || "Check Firestore rules in Firebase Console."}`, true);
-      }
-    });
-
-    cloudSyncNowBtn.addEventListener("click", async () => {
-      if (!window.KAIA_CLOUD) return;
-      setCloudMessage("Syncing now…");
-      const res = await window.KAIA_CLOUD.pullCloudSaves();
-      if (res.ok) {
-        setCloudMessage("✓ All saves up to date with Firebase!");
-        render();
-      } else {
-        setCloudMessage(`Sync failed: ${res.error || "offline"}`, true);
-      }
-    });
-
-    cloudSignoutBtn.addEventListener("click", async () => {
-      if (!window.KAIA_CLOUD) return;
-      await window.KAIA_CLOUD.signOutCloud();
-      cloudCodeInput.value = "";
-      setCloudMessage("Signed out of Cloud Sync (local saves kept safely).");
-      render();
-    });
-
     window.addEventListener("pageshow", render);
     window.addEventListener("focus", render);
-    window.addEventListener("storage", render);
     window.addEventListener("kaia:player-change", render);
     window.addEventListener("kaia:live-update", render);
     window.addEventListener("kaia:cloud-auth", render);
@@ -464,15 +261,8 @@
     window.addEventListener("kaia:cloud-save-loaded", render);
 
     render();
-    if (api.fetchLiveStats) {
-      api.fetchLiveStats().then(render);
-      // Poll every 3.5s so stats update live across devices
-      setInterval(() => {
-        api.fetchLiveStats();
-      }, 3500);
-    }
     if (!api.getPlayer()) {
-      openNameModal(true);
+      api.openAccountModal(false, render);
     }
   })();
   </script>
