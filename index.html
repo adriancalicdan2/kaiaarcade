@@ -24,8 +24,8 @@
       <nav aria-label="Menu">
         <a class="nav-link" href="#featured">★ Full Games</a>
         <a class="nav-link" href="#games"><i class="grid-icon" aria-hidden="true"></i> Arcade</a>
-        <button type="button" class="player-pill" id="topbar-player-btn" title="Set or switch player / device name">
-          <span id="topbar-player-label">👤 Set Name</span>
+        <button type="button" class="player-pill" id="topbar-player-btn" title="Account & password settings">
+          <span id="topbar-player-label">👤 Sign In</span>
         </button>
         <span class="hearts" aria-hidden="true"></span>
       </nav>
@@ -45,15 +45,13 @@
 
     <div class="arcade-bar arcade-bar-top" id="arcade-bar">
       <div class="arcade-bar-info">
-        <span class="live-pill" id="bar-live-indicator" title="Connected to live arcade network"><span class="live-dot"></span> LIVE</span>
-        <span>Player: <strong id="bar-player-name">Not set</strong></span>
-        <span class="device-tag" id="bar-device-id">Device: —</span>
-        <span id="bar-totals">0 devices · 0 players · 0 plays</span>
+        <span class="live-pill" id="bar-live-indicator"><span class="live-dot"></span> LIVE</span>
+        <span>Player: <strong id="bar-player-name">—</strong></span>
+        <span id="bar-totals">0 players · 0 plays</span>
       </div>
       <div class="bar-actions">
         <button type="button" class="bar-btn bar-btn-gold" id="bar-lb-btn">🏆 Leaderboard</button>
-        <button type="button" class="bar-btn bar-btn-cloud" id="bar-cloud-btn">☁️ Cloud Sync</button>
-        <button type="button" class="bar-btn" id="bar-player-btn">Set / Switch Name</button>
+        <button type="button" class="bar-btn" id="bar-player-btn">Account</button>
       </div>
     </div>
 
@@ -77,8 +75,8 @@
   <!-- Global Top 10 Leaderboard Modal -->
   <div class="name-modal" id="lb-modal" hidden>
     <div class="name-dialog cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="lb-dialog-title">
-      <h2 id="lb-dialog-title">🏆 Global Leaderboard</h2>
-      <p>Top 10 players synced in real time via Firebase.</p>
+      <h2 id="lb-dialog-title">🏆 Leaderboard</h2>
+      <p>Top 10 players across KAIA Arcade.</p>
       <select class="lb-select" id="lb-game-select" aria-label="Select game leaderboard"></select>
       <ul class="lb-list" id="lb-list"></ul>
       <div class="name-actions" style="margin-top:12px">
@@ -102,12 +100,10 @@
     const topBtn = document.getElementById("topbar-player-btn");
     const topLabel = document.getElementById("topbar-player-label");
     const barName = document.getElementById("bar-player-name");
-    const barDevice = document.getElementById("bar-device-id");
     const barTotals = document.getElementById("bar-totals");
     const barBtn = document.getElementById("bar-player-btn");
     const barLive = document.getElementById("bar-live-indicator");
     const barLbBtn = document.getElementById("bar-lb-btn");
-    const barCloudBtn = document.getElementById("bar-cloud-btn");
 
     const lbModal = document.getElementById("lb-modal");
     const lbSelect = document.getElementById("lb-game-select");
@@ -173,29 +169,22 @@
       topLabel.textContent = player ? ((hasPw ? "🔒 " : "👤 ") + player) : "👤 Sign In";
       topBtn.classList.toggle("needs-name", !player);
       barName.textContent = player || "Sign in required";
-      barDevice.textContent = player
-        ? (hasPw ? "🔒 Password protected · Firebase" : "🔓 No password yet · Firebase")
-        : "Firebase Account";
       const plyTxt = totals.totalPlayers + (totals.totalPlayers === 1 ? " player" : " players");
       const plaTxt = totals.totalPlays + (totals.totalPlays === 1 ? " play" : " plays");
       barTotals.innerHTML = `<strong>${esc(plyTxt)}</strong> · <span>${esc(plaTxt)}</span>`;
-      barBtn.textContent = player ? "Account / Switch" : "Sign In";
+      barBtn.textContent = player ? (hasPw ? "🔒 Account" : "🔐 Add Password") : "Sign In";
 
       if (barLive) {
         if (cloudStatus?.connected) {
           barLive.classList.remove("is-offline", "is-checking");
-          barLive.innerHTML = '<span class="live-dot"></span> LIVE · FIREBASE';
+          barLive.innerHTML = '<span class="live-dot"></span> LIVE';
         } else if (cloudStatus?.error) {
           barLive.classList.add("is-offline");
-          barLive.innerHTML = '<span class="live-dot"></span> FIREBASE OFFLINE';
+          barLive.innerHTML = '<span class="live-dot"></span> OFFLINE';
         } else {
           barLive.classList.remove("is-offline");
-          barLive.innerHTML = '<span class="live-dot"></span> CONNECTING…';
+          barLive.innerHTML = '<span class="live-dot"></span> LIVE';
         }
-      }
-      if (barCloudBtn) {
-        barCloudBtn.classList.toggle("is-synced", Boolean(player && hasPw));
-        barCloudBtn.textContent = !player ? "🔑 Sign In" : (hasPw ? "🔒 Password Set" : "🔐 Add Password");
       }
 
       featuredGrid.innerHTML = featuredGames.map(renderGameCard).join("");
@@ -226,7 +215,6 @@
 
     topBtn.addEventListener("click", () => api.openAccountModal(Boolean(api.getPlayer()), render));
     barBtn.addEventListener("click", () => api.openAccountModal(Boolean(api.getPlayer()), render));
-    barCloudBtn.addEventListener("click", () => api.openAccountModal(Boolean(api.getPlayer()), render));
 
     function onCardClick(e) {
       const card = e.target.closest("[data-game-href]");

@@ -476,7 +476,7 @@ async function checkUsername(rawName) {
     return { ok: false, error: "Username must be at least 2 letters or numbers." };
   }
   if (!ready || !db) {
-    return { ok: false, error: firestoreError || "Firebase is not configured yet." };
+    return { ok: false, error: "Unable to connect right now. Please try again." };
   }
   try {
     const snap = await getDoc(doc(db, "accounts", usernameKey));
@@ -519,7 +519,7 @@ async function createAccount(rawName, password = "") {
     return { ok: false, error: "Username must be at least 2 letters or numbers." };
   }
   if (!ready || !db) {
-    return { ok: false, error: firestoreError || "Firebase is not configured yet." };
+    return { ok: false, error: "Unable to connect right now. Please try again." };
   }
   try {
     const ref = doc(db, "accounts", usernameKey);
@@ -574,7 +574,7 @@ async function loginAccount(rawName, password = "") {
     return { ok: false, error: "Enter a valid username." };
   }
   if (!ready || !db) {
-    return { ok: false, error: firestoreError || "Firebase is not configured yet." };
+    return { ok: false, error: "Unable to connect right now. Please try again." };
   }
   try {
     const snap = await getDoc(doc(db, "accounts", usernameKey));

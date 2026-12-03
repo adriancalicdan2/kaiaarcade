@@ -3484,7 +3484,7 @@ function init() {
       if (state.character) {
         if (panel.open && activeView === "character-picker") closePanel();
         mode = "world";
-        showToast("☁️ Firebase save loaded!", 2600);
+        showToast("✓ Progress loaded!", 2200);
       }
     }
   });

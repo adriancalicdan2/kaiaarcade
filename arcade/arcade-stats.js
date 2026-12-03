@@ -515,9 +515,9 @@
     backdrop.hidden = true;
     backdrop.innerHTML = `
       <div class="kaia-name-card" role="dialog" aria-modal="true" aria-labelledby="kaia-acct-title">
-        <h2 id="kaia-acct-title">Create or Enter Username</h2>
-        <p id="kaia-acct-sub">Your username, scores, play counts, lives, and game saves are stored directly in Firebase.</p>
-        <div class="kaia-acct-pills" id="kaia-acct-pills"></div>
+        <h2 id="kaia-acct-title">Enter Username</h2>
+        <p id="kaia-acct-sub">Create or enter your username to save your scores and progress.</p>
+        <div class="kaia-acct-pills" id="kaia-acct-pills" hidden></div>
         <div id="kaia-acct-body"></div>
         <p class="kaia-acct-msg" id="kaia-acct-msg" aria-live="polite"></p>
       </div>
@@ -541,21 +541,15 @@
 
     function renderPills() {
       const st = window.KAIA_CLOUD?.getStatus?.();
-      if (!st) {
-        pillsEl.innerHTML = '<span class="kaia-acct-pill">⏳ Connecting to Firebase…</span>';
+      if (!st || !st.loggedIn) {
+        pillsEl.hidden = true;
+        pillsEl.innerHTML = "";
         return;
       }
-      const conn = st.connected
-        ? `<span class="kaia-acct-pill is-ok">🟢 Firebase Connected</span>`
-        : st.error
-          ? `<span class="kaia-acct-pill is-warn">⚠ Firebase: ${escapeHtml(st.error)}</span>`
-          : `<span class="kaia-acct-pill">🟡 Connecting (${escapeHtml(st.projectId)})…</span>`;
-      const lock = st.loggedIn
-        ? (st.hasPassword
-            ? `<span class="kaia-acct-pill is-ok">🔒 Password Protected</span>`
-            : `<span class="kaia-acct-pill is-warn">🔓 No Password Set</span>`)
-        : "";
-      pillsEl.innerHTML = conn + lock;
+      pillsEl.hidden = false;
+      pillsEl.innerHTML = st.hasPassword
+        ? '<span class="kaia-acct-pill is-ok">🔒 Password Protected</span>'
+        : '<span class="kaia-acct-pill is-warn">🔓 No Password Yet</span>';
     }
 
     function finishAndClose() {
@@ -568,8 +562,8 @@
     function renderStepUsername() {
       setMsg("");
       renderPills();
-      titleEl.textContent = "Create or Enter Username";
-      subEl.textContent = "Username is required to play. All plays, high scores, lives, and game progress save directly to Firebase.";
+      titleEl.textContent = "Enter Username";
+      subEl.textContent = "Create or enter your username to play and save your scores and progress.";
       bodyEl.innerHTML = `
         <form class="kaia-name-form" data-step="username">
           <div>
@@ -601,47 +595,42 @@
           return;
         }
         if (!window.KAIA_CLOUD) {
-          setMsg("Firebase is still loading — please wait a second and try again.", true);
+          setMsg("Still loading — please try again in a second.", true);
           return;
         }
         submitBtn.disabled = true;
-        setMsg("Checking Firebase…");
+        setMsg("Checking username…");
         const res = await window.KAIA_CLOUD.checkUsername(raw);
         submitBtn.disabled = false;
         renderPills();
 
         if (!res.ok) {
-          const hint = res.error === "permission-denied"
-            ? "Firebase permission-denied: publish firestore.rules in Firebase Console → zaialand → Firestore → Rules."
-            : res.error;
-          setMsg(hint, true);
+          setMsg("Could not connect right now. Please try again.", true);
           return;
         }
 
         pendingCheck = res;
         if (!res.exists) {
-          // Create new account in Firebase immediately, then offer optional password setup!
           submitBtn.disabled = true;
-          setMsg("Creating your Firebase account…");
+          setMsg("Creating account…");
           const created = await window.KAIA_CLOUD.createAccount(res.username);
           submitBtn.disabled = false;
           renderPills();
           if (!created.ok) {
-            setMsg(created.error || "Could not create account in Firebase.", true);
+            setMsg("Could not create account right now. Please try again.", true);
             return;
           }
           renderStepSetupPassword(res.username, true);
         } else if (res.hasPassword) {
           renderStepEnterPassword(res.username);
         } else {
-          // Existing username with no password yet → sign in & let them add a password or continue!
           submitBtn.disabled = true;
-          setMsg("Loading your Firebase progress…");
+          setMsg("Loading your progress…");
           const logged = await window.KAIA_CLOUD.loginAccount(res.username);
           submitBtn.disabled = false;
           renderPills();
           if (!logged.ok) {
-            setMsg(logged.error || "Could not load account.", true);
+            setMsg("Could not load account right now. Please try again.", true);
             return;
           }
           renderStepSetupPassword(res.username, false);
@@ -653,7 +642,7 @@
       setMsg("");
       renderPills();
       titleEl.textContent = "Welcome back, " + username + "!";
-      subEl.textContent = "This username is password-protected. Enter your password to load your Firebase saves & scores.";
+      subEl.textContent = "Enter your password to load your progress and scores.";
       bodyEl.innerHTML = `
         <form class="kaia-name-form" data-step="enter-password">
           <div>
@@ -691,10 +680,10 @@
     function renderStepSetupPassword(username, isNew) {
       setMsg("");
       renderPills();
-      titleEl.textContent = isNew ? ("Username Ready: " + username) : ("Welcome back, " + username + "!");
+      titleEl.textContent = isNew ? ("Welcome, " + username + "!") : ("Welcome back, " + username + "!");
       subEl.textContent = isNew
-        ? "Your account is live in Firebase! You can set a password now so only you can use this username on any device (or skip and add one later)."
-        : "Your Firebase progress is loaded! This account has no password yet — add one now to protect it, or continue playing.";
+        ? "Your username is ready! You can set a password now to protect your account on any device, or skip for now."
+        : "Your progress is loaded! Add a password now to protect your username, or continue playing.";
       bodyEl.innerHTML = `
         <form class="kaia-name-form" data-step="setup-password">
           <div>
@@ -732,7 +721,7 @@
           return;
         }
         submitBtn.disabled = true;
-        setMsg("Saving password to Firebase…");
+        setMsg("Saving password…");
         const res = await window.KAIA_CLOUD.setPassword(pw1.value);
         submitBtn.disabled = false;
         renderPills();
@@ -753,8 +742,8 @@
 
       titleEl.textContent = "👤 " + username;
       subEl.textContent = hasPw
-        ? "Signed in to Firebase. All plays, high scores, lives, and game saves sync automatically to your protected account."
-        : "Signed in to Firebase. Add a password below to lock this username so nobody else can overwrite your progress.";
+        ? "Your scores, lives, and game progress are saved to your protected account."
+        : "Add a password to protect your username and progress across devices.";
 
       bodyEl.innerHTML = `
         <form class="kaia-name-form" data-step="manage-password">
@@ -806,7 +795,7 @@
           return;
         }
         submitBtn.disabled = true;
-        setMsg("Saving password to Firebase…");
+        setMsg("Saving password…");
         const res = await window.KAIA_CLOUD.setPassword(pw1.value, curEl?.value || "");
         submitBtn.disabled = false;
         renderPills();
@@ -815,7 +804,7 @@
           return;
         }
         renderManageAccount();
-        setMsg("✓ Password saved in Firebase!");
+        setMsg("✓ Password saved!");
       });
     }
 
@@ -876,7 +865,7 @@
       const locked = window.KAIA_CLOUD?.getStatus?.()?.hasPassword;
       badge.textContent = name ? ((locked ? "🔒 " : "👤 ") + name) : "👤 Sign In";
       badge.classList.toggle("unnamed", !name);
-      badge.title = name ? `Signed in to Firebase as ${name}. Click to manage password or switch account.` : "Sign in with a username to play";
+      badge.title = name ? `Signed in as ${name}. Click to manage password or switch account.` : "Sign in with a username to play";
     }
 
     function updateGlobalBest() {
@@ -886,18 +875,18 @@
       globalBest.classList.toggle("is-live", status === "online");
       globalBest.classList.toggle("is-offline", status === "offline");
       if (status === "checking") {
-        globalBest.textContent = "Firebase best: Checking shared scores…";
+        globalBest.textContent = "Arcade best: Loading…";
         return;
       }
       if (status === "offline") {
-        globalBest.textContent = "Firebase best: Offline";
+        globalBest.textContent = "Arcade best: Unavailable";
         return;
       }
       if (summary.highScore === null) {
-        globalBest.textContent = "Firebase best: No score yet";
+        globalBest.textContent = "Arcade best: No score yet";
         return;
       }
-      globalBest.textContent = "Firebase best: " + summary.formattedHighScore
+      globalBest.textContent = "Arcade best: " + summary.formattedHighScore
         + (summary.holder ? " · Player: " + summary.holder : "");
     }
 
