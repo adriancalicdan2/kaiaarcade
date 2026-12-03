@@ -4,10 +4,6 @@
   const STORAGE_KEY = "kaia-arcade-registry-v1";
   let _liveCache = null;      // Shared cross-device server stats
   let _liveFetching = false;
-  let _liveStatus = "checking";
-  let _syncTimer = null;
-  const MAX_LIVES_PER_GAME = 3;
-  const LIFE_REGEN_MS = 10 * 60 * 1000;
 
   const GAMES = [
     {
@@ -120,6 +116,28 @@
       prefKey: "kaia-wall-hopper-v1",
       scoreType: "pts",
     },
+    {
+      id: "island-adventure",
+      title: "KAIA Island Adventure",
+      file: "island-adventure/index.html",
+      cover: "public/game-art/posible/island-adventure/maps/overworld_clean.png",
+      genre: "2D RPG Adventure",
+      category: "featured",
+      desc: "Explore KAIA's pixel island, battle guardians, fuse Shiny & Legendary icons, decorate HOME, and climb the Boss Tower.",
+      prefKey: "kaia-island-adventure-save",
+      scoreType: "icons",
+    },
+    {
+      id: "imposible",
+      title: "POSIBLE? — IMPOSIBLE?!",
+      file: "arcade/imposible/index.html",
+      cover: "arcade/art/imposible.png",
+      genre: "Troll Platformer",
+      category: "featured",
+      desc: "Think you can trust the floor? Think again. Survive 40 levels of unexpected traps, impossible-looking jumps, and hilarious surprises.",
+      prefKey: "kaia-imposible-save-v1",
+      scoreType: "levels",
+    },
   ];
 
   const GAME_MAP = Object.fromEntries(GAMES.map((g) => [g.id, g]));
@@ -133,10 +151,6 @@
 
   function cleanName(name) {
     return String(name || "").replace(/\s+/g, " ").trim().slice(0, 24);
-  }
-
-  function playerIdentity(name) {
-    return cleanName(name).normalize("NFKC").toLowerCase();
   }
 
   function readRaw() {
@@ -179,6 +193,20 @@
         const total = Object.values(raw.records).reduce((sum, r) => sum + (Number(r?.stars) || 0), 0);
         return total > 0 ? total : null;
       }
+      if (game.id === "imposible") {
+        const keys = new Set([
+          ...Object.keys(raw.completedLevels || {}),
+          ...Object.keys(raw.assistedCompletedLevels || {}),
+        ]);
+        return keys.size > 0 ? keys.size : null;
+      }
+      if (game.id === "island-adventure" && raw.catches && typeof raw.catches === "object") {
+        const count = Object.values(raw.catches).reduce(
+          (sum, byVar) => sum + Object.values(byVar || {}).filter((e) => (e?.count || 0) > 0).length,
+          0,
+        );
+        return count > 0 ? count : null;
+      }
       if (Number.isFinite(raw.best) && raw.best > 0) return raw.best;
     } catch { /* Ignore */ }
     return null;
@@ -191,7 +219,6 @@
       currentPlayer: cleanName(raw.currentPlayer),
       players: raw.players && typeof raw.players === "object" ? { ...raw.players } : {},
       games: raw.games && typeof raw.games === "object" ? { ...raw.games } : {},
-      lifeBanks: raw.lifeBanks && typeof raw.lifeBanks === "object" ? { ...raw.lifeBanks } : {},
     };
     let changed = !raw.deviceId;
     for (const game of GAMES) {
@@ -234,88 +261,9 @@
     }
     if (type === "meters") return Math.round(value) + " m";
     if (type === "stars") return "★ " + Math.round(value);
+    if (type === "levels") return Math.round(value) + " / 40";
+    if (type === "icons") return Math.round(value) + " / 15 icons";
     return Math.round(value) + " pts";
-  }
-
-  function lifeOwnerKey(state) {
-    const player = cleanName(state.currentPlayer);
-    return player ? "player:" + player.toLowerCase() : "device:" + state.deviceId;
-  }
-
-  function ensureLifeEntry(state, gameId) {
-    const owner = lifeOwnerKey(state);
-    if (!state.lifeBanks[owner] || typeof state.lifeBanks[owner] !== "object") state.lifeBanks[owner] = {};
-    const bank = state.lifeBanks[owner];
-    if (!bank[gameId] || typeof bank[gameId] !== "object") {
-      bank[gameId] = { lives: MAX_LIVES_PER_GAME, updatedAt: Date.now() };
-    }
-    const entry = bank[gameId];
-    if (!Number.isInteger(entry.lives)) entry.lives = MAX_LIVES_PER_GAME;
-    entry.lives = Math.max(0, Math.min(MAX_LIVES_PER_GAME, entry.lives));
-    if (!Number.isFinite(entry.updatedAt)) entry.updatedAt = Date.now();
-    return entry;
-  }
-
-  function regenerateLives(entry, now = Date.now()) {
-    if (entry.lives >= MAX_LIVES_PER_GAME) return false;
-    const restored = Math.floor(Math.max(0, now - entry.updatedAt) / LIFE_REGEN_MS);
-    if (!restored) return false;
-    entry.lives = Math.min(MAX_LIVES_PER_GAME, entry.lives + restored);
-    entry.updatedAt += restored * LIFE_REGEN_MS;
-    return true;
-  }
-
-  function lifeStatus(entry, now = Date.now()) {
-    const remaining = Math.max(0, Math.min(LIFE_REGEN_MS, LIFE_REGEN_MS - (now - entry.updatedAt)));
-    return {
-      lives: entry.lives,
-      maxLives: MAX_LIVES_PER_GAME,
-      nextLifeInMs: entry.lives >= MAX_LIVES_PER_GAME ? 0 : remaining,
-    };
-  }
-
-  function dispatchLifeChange(gameId, status) {
-    window.dispatchEvent(new CustomEvent("kaia:lives-change", { detail: { gameId, ...status } }));
-  }
-
-  function getLifeStatus(gameId) {
-    if (!GAME_MAP[gameId]) return { lives: 0, maxLives: MAX_LIVES_PER_GAME, nextLifeInMs: 0 };
-    const state = getState();
-    const entry = ensureLifeEntry(state, gameId);
-    const changed = regenerateLives(entry);
-    if (changed) writeRaw(state);
-    return lifeStatus(entry);
-  }
-
-  function loseLife(gameId) {
-    if (!GAME_MAP[gameId]) return getLifeStatus(gameId);
-    const state = getState();
-    const entry = ensureLifeEntry(state, gameId);
-    regenerateLives(entry);
-    if (entry.lives > 0) {
-      const wasFull = entry.lives >= MAX_LIVES_PER_GAME;
-      entry.lives -= 1;
-      // Start the 10-minute countdown only when dropping below full. Losing
-      // another life while one is already regenerating must not reset it.
-      if (wasFull) entry.updatedAt = Date.now();
-    }
-    writeRaw(state);
-    const status = lifeStatus(entry);
-    dispatchLifeChange(gameId, status);
-    return status;
-  }
-
-  function grantLife(gameId, amount = 1) {
-    if (!GAME_MAP[gameId]) return getLifeStatus(gameId);
-    const state = getState();
-    const entry = ensureLifeEntry(state, gameId);
-    regenerateLives(entry);
-    entry.lives = Math.min(MAX_LIVES_PER_GAME, entry.lives + Math.max(0, Math.floor(amount)));
-    if (entry.lives >= MAX_LIVES_PER_GAME) entry.updatedAt = Date.now();
-    writeRaw(state);
-    const status = lifeStatus(entry);
-    dispatchLifeChange(gameId, status);
-    return status;
   }
 
   function getPlayer() {
@@ -333,30 +281,10 @@
       .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   }
 
-  async function setPlayer(name) {
+  function setPlayer(name) {
     const clean = cleanName(name);
     if (!clean) return false;
     const state = getState();
-    let response;
-    try {
-      response = await fetch(API_BASE + "/api/stats/name", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ deviceId: state.deviceId, name: clean }),
-      });
-    } catch (error) {
-      updateLiveStatus("offline");
-      throw new Error("Could not verify the name. Connect to the arcade server and try again.", { cause: error });
-    }
-    updateLiveStatus("online");
-    if (response.status === 409) {
-      throw new Error("That name is already in use on another device. Choose a different name.");
-    }
-    if (!response.ok) {
-      throw new Error(`Name could not be saved (server returned ${response.status}).`);
-    }
-    updateLiveCache(await response.json());
-
     const now = Date.now();
     state.currentPlayer = clean;
     state.players[clean] = {
@@ -366,7 +294,7 @@
     };
     writeRaw(state);
     window.dispatchEvent(new CustomEvent("kaia:player-change", { detail: { player: clean } }));
-    queueSync();
+    syncToServer();
     return clean;
   }
 
@@ -391,7 +319,7 @@
       };
     }
     writeRaw(state);
-    queueSync();
+    syncToServer();
     return entry;
   }
 
@@ -416,7 +344,7 @@
     }
     entry.updatedAt = now;
     writeRaw(state);
-    queueSync();
+    syncToServer();
     return entry;
   }
 
@@ -432,7 +360,7 @@
     let totalPlays = entry.plays;
     let uniquePlayers = playerNames.length;
 
-    if (_liveStatus === "online" && _liveCache && _liveCache.games && _liveCache.games[gameId]) {
+    if (_liveCache && _liveCache.games && _liveCache.games[gameId]) {
       const live = _liveCache.games[gameId];
       if (typeof live.plays === "number" && live.plays > totalPlays) {
         totalPlays = live.plays;
@@ -443,8 +371,6 @@
       if (isBetter(gameId, live.highScore, highScore)) {
         highScore = live.highScore;
         holder = live.holder || "";
-      } else if (live.highScore === highScore && live.holder) {
-        holder = live.holder;
       }
     }
 
@@ -464,18 +390,12 @@
   function getTotals() {
     const state = getState();
     let totalPlays = 0;
-    const hiddenPlayers = new Set(["guest", "saved on device"]);
-    const uniqueSet = new Set(
-      Object.keys(state.players)
-        .map(playerIdentity)
-        .filter((name) => name && !hiddenPlayers.has(name)),
-    );
+    const uniqueSet = new Set(Object.keys(state.players));
     for (const g of GAMES) {
       const entry = ensureGameEntry(state, g.id);
       totalPlays += entry.plays;
       for (const p of Object.keys(entry.players)) {
-        const identity = playerIdentity(p);
-        if (identity && !hiddenPlayers.has(identity)) uniqueSet.add(identity);
+        if (p !== "Saved on device") uniqueSet.add(p);
       }
     }
 
@@ -483,7 +403,7 @@
     let totalDevices = 1;
     let isLive = false;
 
-    if (_liveStatus === "online" && _liveCache) {
+    if (_liveCache) {
       isLive = true;
       if (typeof _liveCache.totalPlays === "number" && _liveCache.totalPlays > totalPlays) {
         totalPlays = _liveCache.totalPlays;
@@ -521,12 +441,6 @@
       }
       .kaia-player-btn:hover { background: #323a63; }
       .kaia-player-btn.unnamed { border-color: #ff6ca7; color: #ffd4e6; }
-      .kaia-global-best {
-        margin: 5px 0 0; min-height: 18px; color: #50386d;
-        font-size: 11px; font-weight: 800; line-height: 1.35;
-      }
-      .kaia-global-best.is-live { color: #176743; }
-      .kaia-global-best.is-offline { color: #865170; }
       .kaia-name-backdrop {
         position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
         padding: 16px; background: rgba(12, 16, 36, 0.82); backdrop-filter: blur(2px);
@@ -585,7 +499,7 @@
     backdrop.innerHTML = `
       <div class="kaia-name-card" role="dialog" aria-modal="true" aria-labelledby="kaia-name-title">
         <h2 id="kaia-name-title">Player / Device Name</h2>
-        <p>Choose a unique player name for this device so your plays and high scores are saved under your profile.</p>
+        <p>Enter your name so your plays and high scores are saved under your profile.</p>
         <div class="kaia-name-device" data-device-label></div>
         <form class="kaia-name-form" data-name-form>
           <input class="kaia-name-input" type="text" maxlength="24" placeholder="e.g. Sophia or MacBook" required autocomplete="nickname">
@@ -619,18 +533,11 @@
           b.className = "kaia-name-chip" + (p.name === current ? " active" : "");
           b.textContent = p.name;
           b.addEventListener("click", () => {
-            input.value = p.name;
-            input.setCustomValidity("");
-            setPlayer(p.name).then((player) => {
-              if (!player) return;
-              backdrop.hidden = true;
-              if (onAfterSave) onAfterSave();
-              const cb = pendingCb; pendingCb = null;
-              if (cb) cb();
-            }).catch((error) => {
-              input.setCustomValidity(error.message);
-              input.reportValidity();
-            });
+            setPlayer(p.name);
+            backdrop.hidden = true;
+            if (onAfterSave) onAfterSave();
+            const cb = pendingCb; pendingCb = null;
+            if (cb) cb();
           });
           chipsEl.appendChild(b);
         }
@@ -658,22 +565,15 @@
 
     backdrop.querySelector("[data-name-form]").addEventListener("submit", (e) => {
       e.preventDefault();
-      input.setCustomValidity("");
-      setPlayer(input.value).then((player) => {
-        if (!player) {
-          input.focus();
-          return;
-        }
-        backdrop.hidden = true;
-        if (onAfterSave) onAfterSave();
-        const cb = pendingCb; pendingCb = null;
-        if (cb) cb();
-      }).catch((error) => {
-        input.setCustomValidity(error.message);
-        input.reportValidity();
-      });
+      if (!setPlayer(input.value)) {
+        input.focus();
+        return;
+      }
+      backdrop.hidden = true;
+      if (onAfterSave) onAfterSave();
+      const cb = pendingCb; pendingCb = null;
+      if (cb) cb();
     });
-    input.addEventListener("input", () => input.setCustomValidity(""));
 
     return backdrop;
   }
@@ -682,17 +582,8 @@
     if (!GAME_MAP[gameId]) return null;
     injectGameModalStyles();
     const utilities = document.querySelector(".utilities");
-    const help = document.querySelector(".help");
     let badge = null;
-    let globalBest = null;
     const modal = createGameModal(() => updateBadge());
-
-    if (help) {
-      globalBest = document.createElement("p");
-      globalBest.className = "kaia-global-best";
-      globalBest.setAttribute("aria-live", "polite");
-      help.insertAdjacentElement("afterend", globalBest);
-    }
 
     function updateBadge() {
       if (!badge) return;
@@ -700,28 +591,6 @@
       badge.textContent = name ? "👤 " + name : "👤 Set Name";
       badge.classList.toggle("unnamed", !name);
       badge.title = name ? `Playing as ${name} (${getDeviceId()}). Click to switch or rename.` : "Set your player / device name";
-    }
-
-    function updateGlobalBest() {
-      if (!globalBest) return;
-      const status = getConnectionStatus();
-      const summary = getGameSummary(gameId);
-      globalBest.classList.toggle("is-live", status === "online");
-      globalBest.classList.toggle("is-offline", status === "offline");
-      if (status === "checking") {
-        globalBest.textContent = "Arcade best: Checking shared scores…";
-        return;
-      }
-      if (status === "offline") {
-        globalBest.textContent = "Arcade best: Shared score unavailable";
-        return;
-      }
-      if (summary.highScore === null) {
-        globalBest.textContent = "Arcade best: No score yet";
-        return;
-      }
-      globalBest.textContent = "Arcade best: " + summary.formattedHighScore
-        + (summary.holder ? " · Player: " + summary.holder : "");
     }
 
     if (utilities) {
@@ -734,13 +603,6 @@
     }
 
     window.addEventListener("kaia:player-change", updateBadge);
-    window.addEventListener("kaia:player-conflict", () => modal.openPrompt(false));
-    window.addEventListener("kaia:live-update", updateGlobalBest);
-    window.addEventListener("kaia:live-status", updateGlobalBest);
-    updateGlobalBest();
-    fetchLiveStats().finally(updateGlobalBest);
-    const refreshTimer = window.setInterval(() => fetchLiveStats(), 3500);
-    window.addEventListener("pagehide", () => window.clearInterval(refreshTimer), { once: true });
 
     return {
       ensurePlayer(cb) {
@@ -757,48 +619,50 @@
       recordScore(score) {
         return recordScore(gameId, score);
       },
-      getLifeStatus() {
-        return getLifeStatus(gameId);
-      },
-      loseLife() {
-        return loseLife(gameId);
-      },
-      grantLife(amount = 1) {
-        return grantLife(gameId, amount);
-      },
-      get maxLives() {
-        return MAX_LIVES_PER_GAME;
-      },
-      get lifeRegenMs() {
-        return LIFE_REGEN_MS;
-      },
     };
   }
 
-  // ── Live server sync ──────────────────────────────────────────────
+  function getLeaderboard(gameId) {
+    const isTime = GAME_MAP[gameId]?.scoreType === "time";
+    if (_liveCache && _liveCache.games && _liveCache.games[gameId] && Array.isArray(_liveCache.games[gameId].leaderboard)) {
+      return _liveCache.games[gameId].leaderboard.map((row, idx) => ({
+        rank: idx + 1,
+        name: row.name,
+        score: row.score,
+        formattedScore: formatScore(gameId, row.score),
+        plays: row.plays || 0,
+      }));
+    }
+    // Fallback to local players on this device
+    const state = getState();
+    const entry = ensureGameEntry(state, gameId);
+    return Object.entries(entry.players || {})
+      .filter(([name, rec]) => name && name !== "Guest" && name !== "Saved on device" && Number.isFinite(rec?.best) && rec.best > 0)
+      .map(([name, rec]) => ({ name, score: rec.best, plays: rec.plays || 0 }))
+      .sort((a, b) => (isTime ? a.score - b.score : b.score - a.score))
+      .slice(0, 10)
+      .map((row, idx) => ({
+        rank: idx + 1,
+        name: row.name,
+        score: row.score,
+        formattedScore: formatScore(gameId, row.score),
+        plays: row.plays,
+      }));
+  }
+
+  // ── Live server & Firebase sync ───────────────────────────────────
   const API_BASE = (() => {
-    // Pages must be opened from this server for other devices to share one
-    // scoreboard. The localhost fallback keeps a locally opened HTML file
-    // useful on the computer that is running the server.
+    // Auto-detect: same origin as the page
     const loc = window.location;
-    return /^https?:$/.test(loc.protocol) ? loc.origin : "http://localhost:8891";
+    return loc.protocol + "//" + loc.host;
   })();
 
-  function updateLiveStatus(status) {
-    if (_liveStatus === status) return;
-    _liveStatus = status;
-    window.dispatchEvent(new CustomEvent("kaia:live-status", { detail: { status } }));
-  }
-
-  function updateLiveCache(data) {
-    _liveCache = data;
-    updateLiveStatus("online");
-    window.dispatchEvent(new CustomEvent("kaia:live-update", { detail: data }));
-  }
-
   async function syncToServer() {
+    const state = getState();
+    if (window.KAIA_CLOUD?.syncDeviceStats) {
+      window.KAIA_CLOUD.syncDeviceStats(state).catch(() => {});
+    }
     try {
-      const state = getState();
       const resp = await fetch(API_BASE + "/api/stats/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -809,41 +673,36 @@
         }),
       });
       if (resp.ok) {
-        updateLiveCache(await resp.json());
-      } else if (resp.status === 409) {
-        updateLiveStatus("online");
-        const state = getState();
-        if (state.currentPlayer) {
-          state.currentPlayer = "";
-          writeRaw(state);
-          window.dispatchEvent(new CustomEvent("kaia:player-change", { detail: { player: "" } }));
+        const localData = await resp.json();
+        // Prefer Firebase snapshot when connected; otherwise use local server stats
+        if (!_liveCache || _liveCache.source !== "firebase") {
+          _liveCache = localData;
+          window.dispatchEvent(new CustomEvent("kaia:live-update", { detail: _liveCache }));
         }
-        window.dispatchEvent(new CustomEvent("kaia:player-conflict"));
-      } else {
-        updateLiveStatus("offline");
       }
-    } catch { updateLiveStatus("offline"); }
-  }
-
-  function queueSync() {
-    window.clearTimeout(_syncTimer);
-    _syncTimer = window.setTimeout(() => {
-      _syncTimer = null;
-      syncToServer();
-    }, 700);
+    } catch { /* Server not running — Firebase or localStorage still works */ }
   }
 
   async function fetchLiveStats() {
+    if (window.KAIA_CLOUD?.getLiveStats) {
+      const fb = window.KAIA_CLOUD.getLiveStats();
+      if (fb) {
+        _liveCache = fb;
+        return _liveCache;
+      }
+    }
     if (_liveFetching) return _liveCache;
     _liveFetching = true;
     try {
       const resp = await fetch(API_BASE + "/api/stats");
       if (resp.ok) {
-        updateLiveCache(await resp.json());
-      } else {
-        updateLiveStatus("offline");
+        const data = await resp.json();
+        if (!_liveCache || _liveCache.source !== "firebase") {
+          _liveCache = data;
+          window.dispatchEvent(new CustomEvent("kaia:live-update", { detail: _liveCache }));
+        }
       }
-    } catch { updateLiveStatus("offline"); }
+    } catch { /* offline */ }
     _liveFetching = false;
     return _liveCache;
   }
@@ -852,19 +711,24 @@
     return _liveCache;
   }
 
-  function getConnectionStatus() {
-    return _liveStatus;
-  }
+  // Adopt real-time Firebase snapshots immediately; fall back cleanly if unavailable
+  window.addEventListener("kaia:live-update", (e) => {
+    if (e?.detail && e.detail.source === "firebase") {
+      _liveCache = e.detail;
+    }
+  });
+  window.addEventListener("kaia:cloud-status", (e) => {
+    if (e?.detail && !e.detail.connected && _liveCache?.source === "firebase") {
+      _liveCache = null;
+      fetchLiveStats();
+    }
+  });
+  window.addEventListener("kaia:cloud-ready", () => {
+    setTimeout(() => syncToServer(), 150);
+  });
 
   // Auto-sync on load
   setTimeout(() => syncToServer(), 300);
-  window.addEventListener("pagehide", () => {
-    if (_syncTimer !== null) {
-      window.clearTimeout(_syncTimer);
-      _syncTimer = null;
-      syncToServer();
-    }
-  });
 
   window.KAIA_ARCADE = {
     GAMES,
@@ -878,16 +742,11 @@
     recordScore,
     formatScore,
     getGameSummary,
+    getLeaderboard,
     getTotals,
-    getLifeStatus,
-    loseLife,
-    grantLife,
-    MAX_LIVES_PER_GAME,
-    LIFE_REGEN_MS,
     initGame,
     syncToServer,
     fetchLiveStats,
     getLiveStats,
-    getConnectionStatus,
   };
 })();

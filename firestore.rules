@@ -1,0 +1,25 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Live cross-device Arcade Stats & Global Leaderboards
+    // Any player/device can read live counts & update their own device stats document.
+    match /arcade_devices/{deviceId} {
+      allow read: if true;
+      allow write: if deviceId.size() >= 4
+                   && deviceId.size() <= 40
+                   && request.resource.data.keys().hasAll(['deviceId', 'games']);
+    }
+
+    // Cross-Device Cloud Saves (Google Auth uid_<uid> or Sync Code code_<CODE>)
+    match /cloud_saves/{saveId} {
+      // Signed-in Google users can only read/write their own uid_<uid> document
+      allow read, write: if saveId.matches('^uid_.+')
+                         && request.auth != null
+                         && saveId == 'uid_' + request.auth.uid;
+
+      // Sync-code saves allow cross-device sync without requiring Google login
+      allow read, write: if saveId.matches('^code_[A-Z0-9_-]{4,24}$');
+    }
+  }
+}

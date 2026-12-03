@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "test": "node --test island-adventure/test/*.test.js arcade/imposible/test/*.test.js"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.12"

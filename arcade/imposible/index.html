@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111029">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="IMPOSIBLE?!">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../../favicon1.png">
+  <link rel="icon" href="../../favicon1.png" type="image/png">
+  <title>POSIBLE? — IMPOSIBLE?! · KAIA Arcade</title>
+  <link rel="stylesheet" href="../game-nav.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="imposible-app" class="app-shell" data-screen="menu">
+    <header class="top-bar">
+      <div class="game-heading">
+        <a class="arcade-home" href="../../index.html">← KAIA Arcade</a>
+        <div class="top-brand">POSIBLE? <span>— IMPOSIBLE?!</span></div>
+      </div>
+      <div class="utilities">
+        <button id="btn-top-fullscreen" class="hud-icon-btn" type="button" title="Fullscreen Landscape">⛶</button>
+      </div>
+    </header>
+
+    <div id="debug-bar" class="debug-bar" hidden>
+      <strong>DEBUG MODE</strong>
+      <select id="debug-level-select" aria-label="Jump to level"></select>
+      <label><input id="debug-invincible" type="checkbox"> Invincible (No Save)</label>
+      <label><input id="debug-overlay-toggle" type="checkbox" checked> Hitboxes &amp; Triggers</label>
+    </div>
+
+    <div id="game-hud" class="game-hud" hidden>
+      <div class="hud-left">
+        <span id="hud-diff" class="hud-diff">POSIBLE</span>
+        <span id="hud-level" class="hud-level">LVL 01 — Welcome to POSIBLE</span>
+        <span id="hud-assist" class="hud-assist" hidden>ASSIST</span>
+      </div>
+      <div class="hud-right">
+        <span class="hud-pill infinity" title="Unlimited Lives">❤ ∞</span>
+        <span class="hud-pill" title="Defeats in this level">💀 <span id="hud-deaths">0</span></span>
+        <span class="hud-pill" title="Attempts in this level">↺ <span id="hud-attempts">1</span></span>
+        <span class="hud-pill" title="Elapsed time">⏱ <span id="hud-time">0.0s</span></span>
+        <button id="btn-hud-fullscreen" class="hud-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
+        <button id="btn-hud-restart" class="hud-icon-btn" type="button" title="Restart Level (R)">↺</button>
+        <button id="btn-hud-pause" class="hud-icon-btn" type="button" title="Pause (Esc / P)">⏸</button>
+      </div>
+    </div>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="960" height="540" aria-label="POSIBLE? — IMPOSIBLE?! game canvas"></canvas>
+      <div id="toast-rack" class="toast-rack" aria-live="polite"></div>
+
+      <!-- Main Menu -->
+      <section id="screen-menu" class="overlay overlay-menu">
+        <div class="menu-card">
+          <div class="menu-logos">
+            <img class="logo-kaia" src="../../public/game-art/posible/ui/kaia.png" alt="KAIA">
+            <img class="logo-posible" src="../../public/game-art/posible/ui/posible.png" alt="POSIBLE?">
+          </div>
+          <h1 class="imposible-subtitle">— IMPOSIBLE?!</h1>
+          <p class="menu-tagline">Trust Nothing. Expect Everything.</p>
+
+          <div class="menu-char-row">
+            <img id="menu-char-icon" src="../../member-icons/Angela.png" alt="Angela">
+            <span id="menu-char-name">Angela</span>
+            <button id="btn-menu-char-switch" class="btn btn-mini" type="button">Switch</button>
+          </div>
+
+          <div id="menu-progress" class="menu-progress">0 / 40 Levels Cleared · 0 Defeats</div>
+
+          <div class="menu-actions-primary">
+            <button id="btn-start" class="btn btn-pink" type="button">▶ START</button>
+            <button id="btn-continue" class="btn btn-gold" type="button" hidden>Continue</button>
+          </div>
+
+          <div class="menu-actions-grid">
+            <button id="btn-open-levels" class="btn" type="button">🗺 Levels (40)</button>
+            <button id="btn-open-chars" class="btn" type="button">⭐ Members</button>
+            <button id="btn-open-achs" class="btn" type="button">🏆 Badges</button>
+            <button id="btn-open-howto" class="btn" type="button">❓ How to Play</button>
+            <button id="btn-open-settings" class="btn" type="button">⚙ Settings</button>
+            <a class="btn" href="../../index.html">🕹 Arcade Home</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Difficulty & Level Select -->
+      <section id="screen-levels" class="overlay" hidden>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Select Difficulty &amp; Level</h2>
+            <button class="btn btn-mini" type="button" data-back-menu>← Back</button>
+          </div>
+          <div id="diff-tabs" class="diff-tabs"></div>
+          <div id="diff-summary" class="diff-summary"></div>
+          <div id="level-grid" class="level-grid"></div>
+        </div>
+      </section>
+
+      <!-- Character Select -->
+      <section id="screen-characters" class="overlay" hidden>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Choose Your KAIA Member</h2>
+            <button class="btn btn-mini" type="button" data-back-menu>← Back</button>
+          </div>
+          <p class="char-note">All 5 members share identical speed, jump height, and physics — pick your bias freely!</p>
+          <div id="char-grid" class="char-grid"></div>
+        </div>
+      </section>
+
+      <!-- Pause Menu -->
+      <section id="screen-pause" class="overlay" hidden>
+        <div class="panel panel-narrow">
+          <div class="panel-header">
+            <h2>Paused</h2>
+            <span id="pause-level-title" class="menu-progress"></span>
+          </div>
+          <div class="stack-actions">
+            <button id="btn-resume" class="btn btn-pink" type="button">▶ Resume</button>
+            <button id="btn-pause-restart" class="btn btn-gold" type="button">↺ Restart Level</button>
+            <button id="btn-pause-levels" class="btn" type="button">🗺 Level Select</button>
+            <button id="btn-pause-chars" class="btn" type="button">⭐ Switch Member</button>
+            <button id="btn-pause-settings" class="btn" type="button">⚙ Settings</button>
+            <button id="btn-pause-menu" class="btn" type="button">🏠 Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Victory Screen -->
+      <section id="screen-victory" class="overlay" hidden>
+        <div class="panel panel-narrow victory-card">
+          <div id="victory-badge" class="victory-badge">★ LEVEL COMPLETE!</div>
+          <h2 id="victory-title" class="victory-title">Everything is POSIBLE!</h2>
+          <p id="victory-sub" class="victory-sub"></p>
+          <img id="victory-char-icon" class="victory-char" src="../../member-icons/Angela.png" alt="Winner">
+          <div id="victory-stats" class="victory-stats"></div>
+          <div id="victory-achs" class="victory-achs" hidden></div>
+          <div class="victory-actions">
+            <button id="btn-next-level" class="btn btn-pink" type="button">Next Level →</button>
+            <button id="btn-replay-level" class="btn btn-gold" type="button">↺ Replay</button>
+            <button id="btn-victory-levels" class="btn" type="button">🗺 Levels</button>
+            <button id="btn-victory-menu" class="btn" type="button">🏠 Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="screen-settings" class="overlay" hidden>
+        <div class="panel panel-narrow">
+          <div class="panel-header">
+            <h2>Settings</h2>
+            <button class="btn btn-mini" type="button" data-back-menu>← Back</button>
+          </div>
+          <div class="settings-list">
+            <label class="setting-row">
+              <div class="setting-label">
+                <strong>Sound Effects</strong>
+                <small>Retro arcade synth audio</small>
+              </div>
+              <input id="opt-sound" type="checkbox" checked>
+            </label>
+            <label class="setting-row">
+              <div class="setting-label">
+                <strong>Always Show On-Screen Joystick</strong>
+                <small>Force mobile joystick &amp; jump buttons even on desktop</small>
+              </div>
+              <input id="opt-touch-always" type="checkbox">
+            </label>
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>SFX Volume</strong>
+                <small>Adjust sound loudness</small>
+              </div>
+              <div class="volume-wrap">
+                <input id="opt-volume" type="range" min="0" max="100" value="70">
+                <span id="opt-volume-val">70%</span>
+              </div>
+            </div>
+            <label class="setting-row">
+              <div class="setting-label">
+                <strong>Reduced Motion</strong>
+                <small>Disables screen shake and heavy flashes</small>
+              </div>
+              <input id="opt-reduced" type="checkbox">
+            </label>
+            <label class="setting-row">
+              <div class="setting-label">
+                <strong>Reduce Repeated Troll Messages</strong>
+                <small>Show defeat quips less frequently on retries</small>
+              </div>
+              <input id="opt-hide-repeat" type="checkbox">
+            </label>
+            <label class="setting-row">
+              <div class="setting-label">
+                <strong>Lotte Assist Mode</strong>
+                <small>Slightly slower moving traps &amp; longer collapse delays (tracked separately)</small>
+              </div>
+              <input id="opt-assist" type="checkbox">
+            </label>
+            <label class="setting-row">
+              <div class="setting-label">
+                <strong>Always Show On-Screen Joystick</strong>
+                <small>Force mobile joystick &amp; jump buttons even on desktop</small>
+              </div>
+              <input id="opt-touch-always" type="checkbox">
+            </label>
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Reset Progress</strong>
+                <small>Clears saved level clears &amp; stats for this game only</small>
+              </div>
+              <button id="btn-reset-progress" class="btn btn-mini btn-danger" type="button">Reset Local Progress</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Achievements -->
+      <section id="screen-achievements" class="overlay" hidden>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Achievements · <span id="achs-count">0 / 10</span></h2>
+            <button class="btn btn-mini" type="button" data-back-menu>← Back</button>
+          </div>
+          <div id="achs-list" class="achs-list"></div>
+        </div>
+      </section>
+
+      <!-- How to Play -->
+      <section id="screen-howto" class="overlay" hidden>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>How to Play</h2>
+            <button class="btn btn-mini" type="button" data-back-menu>← Back</button>
+          </div>
+          <div class="howto-grid">
+            <div class="howto-box">
+              <h3>Desktop Controls</h3>
+              <ul>
+                <li><strong>Move:</strong> A / D or Left / Right Arrows</li>
+                <li><strong>Jump:</strong> Space, W, or Up Arrow (hold higher!)</li>
+                <li><strong>Quick Restart:</strong> R</li>
+                <li><strong>Pause:</strong> Esc or P</li>
+              </ul>
+            </div>
+            <div class="howto-box">
+              <h3>Mobile Touch Controller</h3>
+              <ul>
+                <li>Slide the <strong>lower-left Virtual Joystick</strong> left or right to run.</li>
+                <li>Tap or hold the <strong>lower-right JUMP</strong> button to jump (hold higher!).</li>
+                <li>Tap <strong>⛶</strong> anytime for optional Fullscreen, <strong>↺</strong> to restart, or <strong>⏸</strong> to pause.</li>
+              </ul>
+            </div>
+            <div class="howto-box">
+              <h3>Rule #1: Trust Nothing</h3>
+              <ul>
+                <li>Floors may crumble, spikes may pop up or chase you, and exits can move!</li>
+                <li>Purple <strong>⇄</strong> zones reverse left &amp; right temporarily.</li>
+                <li>Blue <strong>▲ / ▼</strong> zones flip gravity!</li>
+              </ul>
+            </div>
+            <div class="howto-box">
+              <h3>Rule #2: Everything Is Solvable</h3>
+              <ul>
+                <li>You have <strong>❤ ∞ unlimited lives</strong> and instant respawns.</li>
+                <li>Touch pink flags to activate <strong>Checkpoints</strong>.</li>
+                <li>Every single one of the 40 levels has a fair, reachable route!</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="desktop-hint" class="desktop-hint" hidden>
+      Move: A/D or ←/→ · Jump: Space / W / ↑ · Restart: R · Pause: Esc/P
+    </div>
+
+    <div id="touch-controls" class="touch-controls" hidden aria-label="Mobile game controller">
+      <div class="touch-left-zone">
+        <div id="touch-joystick" class="joystick-base" role="application" aria-label="Movement Joystick">
+          <span class="joy-arrow joy-left" aria-hidden="true">◀</span>
+          <span class="joy-arrow joy-right" aria-hidden="true">▶</span>
+          <div id="touch-joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="touch-right-zone">
+        <button class="touch-btn touch-jump" type="button" data-touch-btn="jump" aria-label="Jump">JUMP</button>
+      </div>
+    </div>
+
+    <!-- Optional Mobile Fullscreen + Auto-Landscape Prompt (shown upfront on mobile, not required) -->
+    <div id="fullscreen-prompt" class="fs-modal-backdrop" hidden>
+      <div class="fs-modal-card" role="dialog" aria-modal="true" aria-labelledby="fs-modal-title">
+        <div class="fs-modal-icon" aria-hidden="true">📱↻</div>
+        <h2 id="fs-modal-title">Play in Fullscreen Landscape?</h2>
+        <p id="fs-modal-desc">Mas malinaw ang levels at mas komportable ang joystick + jump button kapag naka-Fullscreen Landscape. (Optional — pwede pa rin maglaro kahit hindi.)</p>
+        <div class="fs-modal-actions">
+          <button id="btn-fs-accept" class="btn btn-pink" type="button">⛶ Fullscreen + Landscape</button>
+          <button id="btn-fs-dismiss" class="btn" type="button">Continue Normally</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Non-blocking rotate tip if browser does not support orientation lock (e.g. iOS Safari) -->
+    <div id="rotate-hint" class="rotate-hint" hidden>
+      <span id="rotate-hint-text">📱↻ Rotate sideways for Landscape! On iPhone, tap Share (↑) → Add to Home Screen for true fullscreen.</span>
+      <button id="btn-rotate-dismiss" class="btn btn-mini" type="button">OK</button>
+    </div>
+  </div>
+
+  <script src="../arcade-stats.js"></script>
+  <script type="module" src="../firebase-cloud.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

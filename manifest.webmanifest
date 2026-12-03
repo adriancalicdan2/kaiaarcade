@@ -1,0 +1,21 @@
+{
+  "name": "POSIBLE? · KAIA Arcade",
+  "short_name": "KAIA Arcade",
+  "description": "KAIA's pixel world — Island Adventure, POSIBLE? — IMPOSIBLE?!, and retro arcade mini-games.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#111029",
+  "theme_color": "#111029",
+  "icons": [
+    {
+      "src": "./favicon1.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./favicon1.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

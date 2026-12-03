@@ -5,9 +5,16 @@
 # Installed or generated locally
 node_modules/
 dist/
+__pycache__/
+*.pyc
 arcade/__pycache__/
 .playwright-mcp/
 
 # Local-only shared-scoreboard data
 arcade/live-stats.json
 arcade/live-stats.json.tmp
+
+# Local secrets & generated Firebase config (injected via Netlify env vars at build time)
+.env
+.env.*
+arcade/firebase-config.js

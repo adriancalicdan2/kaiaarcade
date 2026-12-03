@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17243d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Island Adventure">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../favicon1.png">
+  <meta name="description" content="Explore, discover, and collect in POSIBLE? — Island Adventure, a fan-made KAIA Arcade game.">
+  <title>POSIBLE? — Island Adventure · KAIA Arcade</title>
+  <link rel="icon" href="../favicon1.png" type="image/png">
+  <link rel="stylesheet" href="styles/adventure.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../index.html" aria-label="Return to KAIA Arcade">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <span><strong>POSIBLE?</strong><small>ISLAND ADVENTURE</small></span>
+    </a>
+    <div class="top-actions">
+      <span class="save-state" id="save-state" aria-live="polite">Local save</span>
+      <button class="ui-button quiet" type="button" id="fullscreen-button" aria-label="Toggle Fullscreen Landscape" title="Fullscreen Landscape">⛶</button>
+      <button class="ui-button quiet" type="button" id="menu-button" aria-label="Open game menu">☰ Menu</button>
+      <a class="ui-button quiet home-link" href="../index.html">Arcade</a>
+    </div>
+  </header>
+
+  <main class="game-layout">
+    <section class="play-column" aria-label="Island game">
+      <div class="hud" aria-label="Player status">
+        <div class="hud-character">
+          <canvas id="portrait" width="48" height="48" aria-hidden="true"></canvas>
+          <span><small>EXPLORER</small><strong id="hud-character">Choose a character</strong></span>
+        </div>
+        <button class="ui-button quiet party-shortcut" type="button" id="party-button" aria-label="Manage character party">Party</button>
+        <div class="hud-stat"><span aria-hidden="true">✦</span><strong id="hud-coins">0</strong><small>Star Coins</small></div>
+        <div class="hud-stat dex-stat"><span aria-hidden="true">▣</span><strong id="hud-dex">0 / 15</strong><small>KAIA Dex</small></div>
+      </div>
+
+      <div class="game-frame">
+        <canvas id="world-canvas" tabindex="0" aria-label="Island Adventure world. Use arrow keys or W A S D to move, E or Space to interact."></canvas>
+        <div class="scene-label" id="scene-label">HOME ISLAND</div>
+        <button type="button" class="time-badge" id="time-badge" title="Click to change island time of day">☀ DAY</button>
+        <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+        <div class="touch-controls" id="ia-touch-controls" aria-label="Touch controls">
+          <div class="ia-joy-base" id="ia-joystick" role="application" aria-label="Movement Joystick">
+            <span class="ia-joy-arrow ia-up" aria-hidden="true">▲</span>
+            <span class="ia-joy-arrow ia-down" aria-hidden="true">▼</span>
+            <span class="ia-joy-arrow ia-left" aria-hidden="true">◀</span>
+            <span class="ia-joy-arrow ia-right" aria-hidden="true">▶</span>
+            <div class="ia-joy-knob" id="ia-joystick-knob"></div>
+          </div>
+          <div class="ia-right-pad">
+            <div class="ia-mini-actions">
+              <button type="button" class="ia-mini-btn" id="ia-fs-btn" aria-label="Toggle Fullscreen" title="Fullscreen">⛶</button>
+              <button type="button" class="ia-mini-btn" id="ia-map-btn" aria-label="Open Map" title="Map">🗺</button>
+              <button type="button" class="ia-mini-btn" id="ia-menu-btn" aria-label="Open Menu" title="Menu">☰</button>
+            </div>
+            <button type="button" class="interact-button" id="touch-interact" aria-label="Interact"><span>ACTION</span><small>E / TAP</small></button>
+          </div>
+        </div>
+        <div class="canvas-loading" id="loading" role="status">Loading the island…</div>
+      </div>
+
+      <div class="control-strip">
+        <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Move</span>
+        <span><kbd>E</kbd> / <kbd>Space</kbd> Interact</span>
+        <span><kbd>Esc</kbd> Menu</span>
+        <button type="button" class="text-button" id="interact-button">Interact nearby</button>
+      </div>
+      <p class="fan-note">Fan-made, single-player adventure. Progress is saved on this device and is not an online competitive score.</p>
+    </section>
+
+    <aside class="side-panel">
+      <div class="side-heading"><span class="sparkle" aria-hidden="true">✦</span><div><small>YOUR JOURNEY</small><h1>Island Explorer</h1></div></div>
+      <div class="quest-card">
+        <div class="card-label"><span>ACTIVE QUEST</span><span class="quest-dot" aria-hidden="true"></span></div>
+        <strong id="quest-title">A Star for the Road</strong>
+        <p id="quest-description">Find your first collectible in the tall grass.</p>
+        <div class="quest-progress"><span id="quest-progress"></span></div>
+        <small id="quest-progress-label">0 / 1</small>
+      </div>
+      <button type="button" class="map-button" id="map-button">
+        <span class="map-mini" aria-hidden="true">⌖</span>
+        <span><strong>Island Map</strong><small>View discovered places</small></span><b aria-hidden="true">→</b>
+      </button>
+      <div class="tip-card"><strong>✧ Tip</strong><p>Defeat the guardian in rustling grass, then choose whether to collect its icon. Roads are safe places to rest.</p></div>
+      <div class="side-links">
+        <button type="button" data-open="dex">KAIA Dex <span id="side-dex-count">0 / 15</span></button>
+        <button type="button" data-open="companion">Companion Pet <span id="side-companion-label">None</span></button>
+        <button type="button" data-open="history">Icon inventory</button>
+        <button type="button" data-open="quests">Quests & daily challenge</button>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="panel" class="game-dialog" aria-labelledby="panel-title"></dialog>
+  <input id="import-file" type="file" accept="application/json,.json" hidden>
+
+  <!-- Optional Mobile Fullscreen + Auto-Landscape Prompt -->
+  <div id="ia-fs-prompt" class="ia-fs-backdrop" hidden>
+    <div class="ia-fs-card" role="dialog" aria-modal="true" aria-labelledby="ia-fs-title">
+      <div class="ia-fs-icon" aria-hidden="true">🏝️↻</div>
+      <h2 id="ia-fs-title">Play in Fullscreen Landscape?</h2>
+      <p>Mas malawak ang island view at mas komportable ang virtual joystick + action button kapag naka-Fullscreen Landscape. (Optional — pwede pa rin maglaro kahit hindi.)</p>
+      <div class="ia-fs-actions">
+        <button id="ia-fs-accept" class="ui-button ia-fs-primary" type="button">⛶ Fullscreen + Landscape</button>
+        <button id="ia-fs-dismiss" class="ui-button quiet" type="button">Continue Normally</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gentle non-blocking rotate hint for iOS Safari / browsers without orientation.lock -->
+  <div id="ia-rotate-hint" class="ia-rotate-hint" hidden>
+    <span id="ia-rotate-hint-text">📱↻ Rotate sideways for Landscape! On iPhone, tap Share (↑) → Add to Home Screen for true fullscreen.</span>
+    <button id="ia-rotate-dismiss" class="ui-button quiet" type="button">OK</button>
+  </div>
+
+  <div class="sr-only" id="screen-reader-status" role="status" aria-live="polite"></div>
+  <script src="../arcade/arcade-stats.js"></script>
+  <script type="module" src="../arcade/firebase-cloud.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
